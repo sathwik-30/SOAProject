@@ -20,31 +20,24 @@ public class AuthService {
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService) {
-
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
 
-    // Register a new user
     public AuthResponse register(RegisterRequest request) {
+        String username = request.getUsername().trim();
 
-        if (userRepository.existsByUsername(request.getUsername())) {
+        if (userRepository.existsByUsername(username)) {
             throw new RuntimeException("Username already exists");
         }
 
-        String role = request.getRole();
-
-        if (role == null || role.isBlank()) {
-            role = "USER";
-        }
-
+        // Public registration must never allow a caller to create an ADMIN.
         User user = new User(
-                request.getUsername(),
+                username,
                 passwordEncoder.encode(request.getPassword()),
-                role
+                "USER"
         );
-
         userRepository.save(user);
 
         return new AuthResponse(
@@ -54,23 +47,15 @@ public class AuthService {
         );
     }
 
-    // Login and generate JWT token
     public String login(LoginRequest request) {
-
-        User user = userRepository.findByUsername(request.getUsername())
+        User user = userRepository.findByUsername(request.getUsername().trim())
                 .orElseThrow(() ->
                         new RuntimeException("Invalid username or password"));
 
-        if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword())) {
-
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new RuntimeException("Invalid username or password");
         }
 
-        return jwtService.generateToken(
-                user.getUsername(),
-                user.getRole()
-        );
+        return jwtService.generateToken(user.getUsername(), user.getRole());
     }
 }

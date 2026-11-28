@@ -1,21 +1,117 @@
 services:
   postgres:
-    image: postgres:16
-    container_name: parkgrid-postgres
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: parkgrid_auth
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-root}
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${DB_USERNAME:-parkgrid}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your environment}
     volumes:
       - parkgrid-db:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d parkgrid_auth"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-parkgrid} -d parkgrid_auth"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 15
+
+  eureka:
+    build:
+      context: ./Backend/Eurekaserver2
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth-service:
+    build:
+      context: ./Backend/auth-service
+    restart: unless-stopped
+    environment: &backend-env
+      DB_URL: jdbc:postgresql://postgres:5432/parkgrid_auth
+      DB_USERNAME: ${DB_USERNAME:-parkgrid}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your environment}
+      EUREKA_URL: http://eureka:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (at least 32 characters)}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  parking-service:
+    build:
+      context: ./Backend/parking-service
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  billing-service:
+    build:
+      context: ./Backend/billing-service
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  booking-service:
+    build:
+      context: ./Backend/booking-service
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+      billing-service:
+        condition: service_started
+      parking-service:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: ./Backend/api-gateway1
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://eureka:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (at least 32 characters)}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka:
+        condition: service_started
+      auth-service:
+        condition: service_started
+      parking-service:
+        condition: service_started
+      booking-service:
+        condition: service_started
+      billing-service:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./Frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
 
 volumes:
   parkgrid-db:

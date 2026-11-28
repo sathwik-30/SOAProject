@@ -868,7 +868,7 @@ function App() {
                     <label>Email OTP</label>
                     <input type="text" inputMode="numeric" autoComplete="one-time-code"
                       placeholder="Enter 6-digit OTP" value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       pattern="[0-9]{6}" maxLength={6} required />
                     <button className="primary-btn" type="submit">Verify Email & Create Account</button>
                     <button className="secondary-btn" type="button" onClick={handleResendOtp}>Resend OTP</button>

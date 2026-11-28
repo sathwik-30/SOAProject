@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 
 const API_BASE = "http://localhost:8080";
@@ -102,40 +102,6 @@ function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const captchaRef = useRef(null);
-
-  useEffect(() => {
-    if (!registerMode || otpSent) return;
-    const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
-    if (!siteKey) return;
-    const renderCaptcha = () => {
-      if (window.grecaptcha && captchaRef.current && !captchaRef.current.dataset.widgetId) {
-        const widgetId = window.grecaptcha.render(captchaRef.current, {
-          sitekey: siteKey,
-          callback: (value) => setCaptchaToken(value),
-          "expired-callback": () => setCaptchaToken(""),
-          "error-callback": () => setCaptchaToken("")
-        });
-        captchaRef.current.dataset.widgetId = String(widgetId);
-      }
-    };
-    if (window.grecaptcha && window.grecaptcha.render) renderCaptcha();
-    else {
-      const existing = document.querySelector('script[data-parkgrid-recaptcha]');
-      if (existing) existing.addEventListener("load", renderCaptcha, { once: true });
-      else {
-        const script = document.createElement("script");
-        script.src = "https://www.google.com/recaptcha/api.js?render=explicit";
-        script.async = true;
-        script.defer = true;
-        script.dataset.parkgridRecaptcha = "true";
-        script.onload = renderCaptcha;
-        document.head.appendChild(script);
-      }
-    }
-  }, [registerMode, otpSent]);
-
   // ===================================================
   // GENERAL
   // ===================================================
@@ -330,11 +296,11 @@ function App() {
     try {
       const response = await fetch(`${API_BASE}/auth/register`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword, captchaToken })
+        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setError(data.message || "Registration failed."); return; }
-      setOtpSent(true); setOtpCode(""); setCaptchaToken(""); setError(data.message || "OTP sent. Check your email.");
+      setOtpSent(true); setOtpCode(""); setError(data.message || "OTP sent. Check your email.");
     } catch (err) { setError("Cannot connect to Auth Service."); }
   };
 
@@ -850,14 +816,7 @@ function App() {
                   <input type="password" placeholder="Choose password (minimum 8 characters)" value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)} minLength={8}
                     autoComplete="new-password" required />
-                  <div className="captcha-area">
-                    <div ref={captchaRef} />
-                    {!import.meta.env.VITE_RECAPTCHA_SITE_KEY && (
-                      <p className="captcha-help">Google reCAPTCHA site key is not configured yet.</p>
-                    )}
-                  </div>
-                  <button className="primary-btn" type="submit"
-                    disabled={!captchaToken || !import.meta.env.VITE_RECAPTCHA_SITE_KEY}>
+                  <button className="primary-btn" type="submit">
                     Send Verification OTP
                   </button>
                 </form>
@@ -878,7 +837,7 @@ function App() {
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">Already have an account?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError(""); setCaptchaToken("");
+                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError("");
                 }}>Login</button>
               </p>
             </>

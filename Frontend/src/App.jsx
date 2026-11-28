@@ -330,7 +330,8 @@ function App() {
 
       setOtpCode("");
       setOtpSent(true);
-      setError(data.message || "OTP request accepted. Check your inbox and spam folder.");
+      // Registration remains pending until /auth/verify-otp succeeds.
+      setError("OTP request accepted. Your account is NOT created until you verify the code. Check your inbox and spam folder.");
     } catch (err) {
       console.error("Registration request failed:", err);
       setError("Cannot connect to API Gateway. Make sure the gateway and Auth Service are running.");

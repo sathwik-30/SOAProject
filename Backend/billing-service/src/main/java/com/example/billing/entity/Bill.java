@@ -6,7 +6,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 @Entity
 public class Bill {
@@ -22,7 +22,7 @@ public class Bill {
     @NotBlank(message = "Username is required")
     private String username;
 
-    @Positive(message = "Amount must be greater than 0")
+    @PositiveOrZero(message = "Amount cannot be negative")
     private double amount;
 
     private String paymentStatus;

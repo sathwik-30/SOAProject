@@ -1761,10 +1761,7 @@ function App() {
                               </td>
 
                               <td>
-                                ₹
-                                {
-                                  bill.amount
-                                }
+                                ₹{Number(bill.amount ?? 0).toFixed(2)}
                               </td>
 
                               <td>
@@ -1878,10 +1875,7 @@ function App() {
                             </div>
 
                             <div className="bill-amount">
-                              ₹
-                              {
-                                bill.amount
-                              }
+                              ₹{Number(bill.amount ?? 0).toFixed(2)}
                             </div>
 
                           </div>

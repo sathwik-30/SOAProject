@@ -26,14 +26,12 @@ public class BookingService {
     public Booking createBooking(Booking booking) {
         if (booking.getUsername() == null || booking.getUsername().isBlank())
             throw new IllegalArgumentException("Authenticated username is required");
-
         ParkingSlotResponse slot = parkingClient.getParkingSlot(booking.getParkingSlotId());
         if (!slot.isAvailable()) throw new IllegalStateException("Parking slot is not available");
 
         booking.setUsername(booking.getUsername().trim());
         booking.setStatus("BOOKED");
         Booking saved = bookingRepository.save(booking);
-
         parkingClient.updateAvailability(booking.getParkingSlotId(), false);
         billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 1000.0));
         return saved;
@@ -43,5 +41,24 @@ public class BookingService {
 
     public List<Booking> getBookingsForUser(String username) {
         return bookingRepository.findByUsernameOrderByIdDesc(username);
+    }
+
+    public Booking getBookingById(Long id) {
+        return bookingRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Booking not found"));
+    }
+
+    @Transactional
+    public Booking updateBookingStatus(Long id, String status) {
+        if (status == null || !List.of("BOOKED", "CANCELLED", "COMPLETED").contains(status.toUpperCase()))
+            throw new IllegalArgumentException("Status must be BOOKED, CANCELLED or COMPLETED");
+        Booking booking = getBookingById(id);
+        booking.setStatus(status.toUpperCase());
+        return bookingRepository.save(booking);
+    }
+
+    public void deleteBooking(Long id) {
+        if (!bookingRepository.existsById(id)) throw new RuntimeException("Booking not found");
+        bookingRepository.deleteById(id);
     }
 }

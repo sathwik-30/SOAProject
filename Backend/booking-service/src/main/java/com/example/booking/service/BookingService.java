@@ -1,5 +1,6 @@
 package com.example.booking.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +50,7 @@ public class BookingService {
             booking.setUsername(booking.getUsername().trim());
             booking.setStatus("BOOKED");
             Booking saved = bookingRepository.saveAndFlush(booking);
-            billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 1000.0));
+            billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 0.0));
             return saved;
         } catch (RuntimeException ex) {
             try {
@@ -116,7 +117,11 @@ public class BookingService {
         booking.setCheckOutTime(LocalDateTime.now());
         Booking completed = bookingRepository.saveAndFlush(booking);
 
-        // Release only after the booking update has been persisted successfully.
+        // Calculate and persist the final parking charge when the customer checks out.
+        billingClient.updateBillAmount(booking.getId(),
+                calculateParkingCharge(booking.getCheckInTime(), booking.getCheckOutTime()));
+
+        // Release only after the booking update and bill have been persisted successfully.
         parkingClient.updateAvailability(booking.getParkingSlotId(), true);
         return completed;
     }
@@ -164,10 +169,33 @@ public class BookingService {
         booking.setStatus(target);
         Booking updated = bookingRepository.saveAndFlush(booking);
 
+        if ("COMPLETED".equals(target)) {
+            billingClient.updateBillAmount(booking.getId(),
+                    calculateParkingCharge(booking.getCheckInTime(), booking.getCheckOutTime()));
+        }
+
         if ("CANCELLED".equals(target) || "COMPLETED".equals(target)) {
             parkingClient.updateAvailability(booking.getParkingSlotId(), true);
         }
         return updated;
+    }
+
+    /**
+     * First hour is free. Once usage exceeds one hour, charge ₹100 per hour
+     * for the full parking duration (prorated by minutes).
+     */
+    private double calculateParkingCharge(LocalDateTime checkIn, LocalDateTime checkOut) {
+        if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
+            return 0.0;
+        }
+
+        Duration duration = Duration.between(checkIn, checkOut);
+        if (duration.compareTo(Duration.ofHours(1)) <= 0) {
+            return 0.0;
+        }
+
+        double hours = duration.toMillis() / 3_600_000.0;
+        return Math.round(hours * 100.0 * 100.0) / 100.0;
     }
 
     @Transactional

@@ -597,51 +597,6 @@ function App() {
   };
 
   // ===================================================
-  // ADMIN - FREE OR REMOVE PARKING SLOT
-  // ===================================================
-
-  const adminFreeSlot = async (slot) => {
-    if (slot.available) return;
-    if (!window.confirm(`Make parking slot ${slot.slotNumber} available?`)) return;
-
-    setError("");
-    try {
-      const response = await apiRequest(
-        `/parking/slots/${slot.id}/availability?available=true`,
-        { method: "PUT" }
-      );
-      if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Unable to free parking slot.");
-      }
-      alert(`Parking slot ${slot.slotNumber} is now available.`);
-      await loadParkingSlots(token);
-    } catch (error) {
-      setError(error.message || "Unable to free parking slot.");
-    }
-  };
-
-  const adminRemoveSlot = async (slot) => {
-    if (!window.confirm(`Permanently remove parking slot ${slot.slotNumber}? This cannot be undone.`)) return;
-
-    setError("");
-    try {
-      const response = await apiRequest(
-        `/parking/slots/${slot.id}`,
-        { method: "DELETE" }
-      );
-      if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Unable to remove parking slot.");
-      }
-      alert(`Parking slot ${slot.slotNumber} removed.`);
-      await loadParkingSlots(token);
-    } catch (error) {
-      setError(error.message || "Unable to remove parking slot.");
-    }
-  };
-
-  // ===================================================
   // ADMIN - CREATE BILL
   // ===================================================
 
@@ -779,21 +734,12 @@ function App() {
     setError("");
     try {
       const response = await apiRequest(`/bookings/${bookingId}/admin-release`, { method: "POST" });
-      const responseText = await response.text();
-      let data = {};
-      if (responseText) {
-        try { data = JSON.parse(responseText); }
-        catch { data = { message: responseText }; }
-      }
-      if (!response.ok) {
-        const detail = data.message || data.error || data.detail || responseText || "No error details returned by server.";
-        throw new Error(`Release failed (HTTP ${response.status}): ${detail}`);
-      }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to release slot");
       alert("Booking closed and parking slot released.");
       await loadAdminData(token);
       await loadParkingSlots(token);
     } catch (error) {
-      console.error("Admin release booking error:", error);
       setError(error.message || "Unable to release parking slot.");
     }
   };
@@ -1521,30 +1467,23 @@ function App() {
                       }
                     </div>
 
-                    {role === "ADMIN" ? (
-                      <div className="slot-admin-actions">
-                        {!slot.available && (
-                          <button
-                            className="primary-btn compact-btn"
-                            onClick={() => adminFreeSlot(slot)}
-                          >
-                            Free Slot
-                          </button>
-                        )}
-                        <button
-                          className="secondary-btn compact-btn"
-                          onClick={() => adminRemoveSlot(slot)}
-                        >
-                          Remove Slot
-                        </button>
-                      </div>
-                    ) : slot.available ? (
+                    {slot.available ? (
                       <button
                         className="book-btn"
-                        onClick={() => handleBooking(slot.id)}
-                        disabled={bookingSlot === slot.id}
+                        onClick={() =>
+                          handleBooking(
+                            slot.id
+                          )
+                        }
+                        disabled={
+                          bookingSlot ===
+                          slot.id
+                        }
                       >
-                        {bookingSlot === slot.id ? "Booking..." : "Book Slot"}
+                        {bookingSlot ===
+                        slot.id
+                          ? "Booking..."
+                          : "Book Slot"}
                       </button>
                     ) : (
                       <div className="occupied-text">

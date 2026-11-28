@@ -57,7 +57,7 @@ public class AuthExceptionHandler {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                     "status", 401, "error", "Unauthorized", "message", message));
         }
-        if (message.contains("already registered") || message.contains("already exists")) {
+        if (message.contains("already registered") || message.contains("already exists") || message.contains("already used")) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "status", 409, "error", "Conflict", "message", message));
         }

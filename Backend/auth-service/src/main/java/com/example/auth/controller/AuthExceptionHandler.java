@@ -25,7 +25,7 @@ public class AuthExceptionHandler {
     @ExceptionHandler(MailException.class)
     public ResponseEntity<Map<String, String>> handleMail(MailException ex) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(Map.of("message", "Email could not be sent. Check MAIL_USERNAME and MAIL_PASSWORD (use a Google App Password), then restart Auth Service."));
+                .body(Map.of("message", "Gmail could not send the OTP. Check MAIL_USERNAME and MAIL_PASSWORD (Google App Password), then restart Auth Service. See the Auth Service console for the SMTP error."));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -38,6 +38,12 @@ public class AuthExceptionHandler {
     public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException ex) {
         return ResponseEntity.badRequest()
                 .body(Map.of("message", safeMessage(ex.getMessage(), "Invalid request.")));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleConfigurationError(IllegalStateException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("message", safeMessage(ex.getMessage(), "Email service is not configured.")));
     }
 
     @ExceptionHandler(RuntimeException.class)

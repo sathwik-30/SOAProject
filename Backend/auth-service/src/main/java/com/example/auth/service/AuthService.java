@@ -1,61 +1,103 @@
 package com.example.auth.service;
 
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
-import com.example.auth.dto.AuthResponse;
+import org.springframework.transaction.annotation.Transactional;
 import com.example.auth.dto.LoginRequest;
 import com.example.auth.dto.RegisterRequest;
+import com.example.auth.dto.VerifyOtpRequest;
+import com.example.auth.entity.PendingRegistration;
 import com.example.auth.entity.User;
+import com.example.auth.repository.PendingRegistrationRepository;
 import com.example.auth.repository.UserRepository;
 import com.example.auth.security.JwtService;
 
 @Service
 public class AuthService {
-
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final UserRepository users;
+    private final PendingRegistrationRepository pendingUsers;
+    private final PasswordEncoder encoder;
     private final JwtService jwtService;
+    private final JavaMailSender mailSender;
+    private final SecureRandom random = new SecureRandom();
+    @Value("${spring.mail.username:}") private String sender;
 
-    public AuthService(UserRepository userRepository,
-                       PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+    public AuthService(UserRepository users, PendingRegistrationRepository pendingUsers,
+            PasswordEncoder encoder, JwtService jwtService, JavaMailSender mailSender) {
+        this.users=users; this.pendingUsers=pendingUsers; this.encoder=encoder;
+        this.jwtService=jwtService; this.mailSender=mailSender;
     }
 
-    public AuthResponse register(RegisterRequest request) {
-        String username = request.getUsername().trim();
-
-        if (userRepository.existsByUsername(username)) {
+    @Transactional
+    public String register(RegisterRequest request) {
+        String username=request.getUsername().trim();
+        String email=request.getEmail().trim().toLowerCase();
+        if (users.existsByUsername(username) || pendingUsers.existsByUsername(username))
             throw new RuntimeException("Username already exists");
+        if (users.existsByEmail(email) || pendingUsers.existsByEmail(email))
+            throw new RuntimeException("Email already registered");
+        PendingRegistration p=pendingUsers.findByEmail(email).orElseGet(PendingRegistration::new);
+        p.setEmail(email); p.setUsername(username); p.setPassword(encoder.encode(request.getPassword()));
+        sendOtp(p); pendingUsers.save(p);
+        return "OTP sent to " + mask(email) + ". It expires in 5 minutes.";
+    }
+
+    @Transactional
+    public String resendOtp(String rawEmail) {
+        String email=rawEmail.trim().toLowerCase();
+        PendingRegistration p=pendingUsers.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("No pending registration found"));
+        if (p.getLastSentAt()!=null && p.getLastSentAt().plusSeconds(60).isAfter(LocalDateTime.now()))
+            throw new RuntimeException("Please wait 60 seconds before requesting another OTP");
+        sendOtp(p); pendingUsers.save(p); return "A new OTP has been sent.";
+    }
+
+    @Transactional
+    public String verifyOtp(VerifyOtpRequest request) {
+        String email=request.getEmail().trim().toLowerCase();
+        PendingRegistration p=pendingUsers.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("No pending registration found"));
+        if (p.getExpiresAt().isBefore(LocalDateTime.now()))
+            throw new RuntimeException("OTP expired. Please register again.");
+        if (p.getAttempts()>=5) throw new RuntimeException("Too many incorrect attempts. Register again.");
+        if (!encoder.matches(request.getOtp(),p.getOtpHash())) {
+            p.setAttempts(p.getAttempts()+1); pendingUsers.save(p);
+            throw new RuntimeException("Incorrect OTP");
         }
-
-        // Public registration must never allow a caller to create an ADMIN.
-        User user = new User(
-                username,
-                passwordEncoder.encode(request.getPassword()),
-                "USER"
-        );
-        userRepository.save(user);
-
-        return new AuthResponse(
-                user.getUsername(),
-                user.getRole(),
-                "User registered successfully"
-        );
+        if (users.existsByUsername(p.getUsername()) || users.existsByEmail(email))
+            throw new RuntimeException("Username or email already registered");
+        User u=new User(p.getUsername(),p.getPassword(),"USER");
+        u.setEmail(email); u.setEmailVerified(true); users.save(u); pendingUsers.delete(p);
+        return "Email verified. Account created successfully. You can now log in.";
     }
 
     public String login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.getUsername().trim())
-                .orElseThrow(() ->
-                        new RuntimeException("Invalid username or password"));
-
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        User u=users.findByUsername(request.getUsername().trim())
+                .orElseThrow(() -> new RuntimeException("Invalid username or password"));
+        if (!encoder.matches(request.getPassword(),u.getPassword()))
             throw new RuntimeException("Invalid username or password");
-        }
+        if (u.getEmail()!=null && !u.isEmailVerified())
+            throw new RuntimeException("Please verify your email before logging in");
+        return jwtService.generateToken(u.getUsername(),u.getRole());
+    }
 
-        return jwtService.generateToken(user.getUsername(), user.getRole());
+    private void sendOtp(PendingRegistration p) {
+        if (sender==null || sender.isBlank()) throw new RuntimeException("Email sender is not configured");
+        String otp=String.format("%06d",random.nextInt(1_000_000));
+        SimpleMailMessage m=new SimpleMailMessage();
+        m.setFrom(sender); m.setTo(p.getEmail()); m.setSubject("ParkGrid email verification");
+        m.setText("Hello "+p.getUsername()+",\n\nYour ParkGrid OTP is "+otp+
+                ". It expires in 5 minutes. Do not share this code.\n\nParkGrid Team");
+        mailSender.send(m);
+        p.setOtpHash(encoder.encode(otp)); p.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        p.setLastSentAt(LocalDateTime.now()); p.setAttempts(0);
+    }
+    private String mask(String email) {
+        int at=email.indexOf('@'); return email.substring(0,Math.min(2,at))+"***"+email.substring(at);
     }
 }

@@ -35,16 +35,38 @@ public class AuthService {
 
     @Transactional
     public String register(RegisterRequest request) {
-        String username=request.getUsername().trim();
-        String email=request.getEmail().trim().toLowerCase();
-        if (users.existsByUsername(username))
-            throw new RuntimeException("Username already exists");
-        if (users.existsByEmail(email) || pendingUsers.existsByEmail(email))
-            throw new RuntimeException("Email already registered");
-        PendingRegistration p=pendingUsers.findByEmail(email).orElseGet(PendingRegistration::new);
-        p.setEmail(email); p.setUsername(username); p.setPassword(encoder.encode(request.getPassword()));
-        sendOtp(p); pendingUsers.save(p);
-        return "OTP sent to " + mask(email) + ". It expires in 5 minutes.";
+        String username = request.getUsername().trim();
+        String email = request.getEmail().trim().toLowerCase();
+
+        // A verified account can never be registered again with the same email.
+        if (users.existsByEmail(email)) {
+            throw new RuntimeException("Email already registered. Please log in.");
+        }
+        if (users.existsByUsername(username)) {
+            throw new RuntimeException("Username already exists. Please choose another username.");
+        }
+
+        // Allow the same person to request a fresh OTP for an existing pending
+        // registration instead of getting stuck with an unusable pending row.
+        PendingRegistration pending = pendingUsers.findByEmail(email)
+                .orElseGet(PendingRegistration::new);
+
+        if (pendingUsers.existsByUsername(username)
+                && (pending.getId() == null || !username.equals(pending.getUsername()))) {
+            throw new RuntimeException("Username is already used by another pending registration.");
+        }
+
+        pending.setEmail(email);
+        pending.setUsername(username);
+        pending.setPassword(encoder.encode(request.getPassword()));
+
+        // Generate and persist the OTP hash/expiry before sending the email.
+        // If SMTP fails, the transaction rolls back and no user account is created.
+        sendOtp(pending);
+        pendingUsers.save(pending);
+
+        return "Verification OTP sent to " + mask(email)
+                + ". Your account will be created only after you enter the correct OTP.";
     }
 
     @Transactional
@@ -87,15 +109,28 @@ public class AuthService {
     }
 
     private void sendOtp(PendingRegistration p) {
-        if (sender==null || sender.isBlank()) throw new RuntimeException("Email sender is not configured");
-        String otp=String.format("%06d",random.nextInt(1_000_000));
-        SimpleMailMessage m=new SimpleMailMessage();
-        m.setFrom(sender); m.setTo(p.getEmail()); m.setSubject("ParkGrid email verification");
-        m.setText("Hello "+p.getUsername()+",\n\nYour ParkGrid OTP is "+otp+
-                ". It expires in 5 minutes. Do not share this code.\n\nParkGrid Team");
-        mailSender.send(m);
-        p.setOtpHash(encoder.encode(otp)); p.setExpiresAt(LocalDateTime.now().plusMinutes(5));
-        p.setLastSentAt(LocalDateTime.now()); p.setAttempts(0);
+        if (sender == null || sender.isBlank()) {
+            throw new RuntimeException("Email sender is not configured. Set MAIL_USERNAME and MAIL_PASSWORD, then restart Auth Service.");
+        }
+
+        String otp = String.format("%06d", random.nextInt(1_000_000));
+
+        // Store only a BCrypt hash of the OTP; never store the plain code.
+        p.setOtpHash(encoder.encode(otp));
+        p.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        p.setLastSentAt(LocalDateTime.now());
+        p.setAttempts(0);
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(sender);
+        message.setTo(p.getEmail());
+        message.setSubject("ParkGrid email verification OTP");
+        message.setText("Hello " + p.getUsername()
+                + ",\n\nYour ParkGrid verification OTP is: " + otp
+                + "\n\nThis code expires in 5 minutes. Enter this code on the ParkGrid registration page to create your account."
+                + "\nDo not share this code with anyone.\n\nParkGrid Team");
+
+        mailSender.send(message);
     }
     private String mask(String email) {
         int at=email.indexOf('@'); return email.substring(0,Math.min(2,at))+"***"+email.substring(at);

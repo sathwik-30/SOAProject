@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const API_BASE = "http://localhost:8080";
@@ -102,6 +102,39 @@ function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const captchaRef = useRef(null);
+
+  useEffect(() => {
+    if (!registerMode || otpSent) return;
+    const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+    if (!siteKey) return;
+    const renderCaptcha = () => {
+      if (window.grecaptcha && captchaRef.current && !captchaRef.current.dataset.widgetId) {
+        const widgetId = window.grecaptcha.render(captchaRef.current, {
+          sitekey: siteKey,
+          callback: (value) => setCaptchaToken(value),
+          "expired-callback": () => setCaptchaToken(""),
+          "error-callback": () => setCaptchaToken("")
+        });
+        captchaRef.current.dataset.widgetId = String(widgetId);
+      }
+    };
+    if (window.grecaptcha && window.grecaptcha.render) renderCaptcha();
+    else {
+      const existing = document.querySelector('script[data-parkgrid-recaptcha]');
+      if (existing) existing.addEventListener("load", renderCaptcha, { once: true });
+      else {
+        const script = document.createElement("script");
+        script.src = "https://www.google.com/recaptcha/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.dataset.parkgridRecaptcha = "true";
+        script.onload = renderCaptcha;
+        document.head.appendChild(script);
+      }
+    }
+  }, [registerMode, otpSent]);
 
   // ===================================================
   // GENERAL
@@ -297,11 +330,11 @@ function App() {
     try {
       const response = await fetch(`${API_BASE}/auth/register`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword })
+        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword, captchaToken })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setError(data.message || "Registration failed."); return; }
-      setOtpSent(true); setOtpCode(""); setError(data.message || "OTP sent. Check your email.");
+      setOtpSent(true); setOtpCode(""); setCaptchaToken(""); setError(data.message || "OTP sent. Check your email.");
     } catch (err) { setError("Cannot connect to Auth Service."); }
   };
 
@@ -771,179 +804,88 @@ function App() {
   if (!token) {
     return (
       <div className="auth-page">
-
         <div className="auth-card">
-
-          <div className="logo">
-            P
-          </div>
-
-          <h1>
-            ParkGrid
-          </h1>
-
-          <p className="subtitle">
-            Smart Urban Parking System
-          </p>
+          <div className="logo">P</div>
+          <h1>ParkGrid</h1>
+          <p className="subtitle">Smart Urban Parking System</p>
 
           {!registerMode ? (
             <>
               <div className="auth-heading">
-                <h2>
-                  Welcome Back
-                </h2>
-
-                <p>
-                  Login to manage your parking
-                </p>
+                <h2>Welcome Back</h2>
+                <p>Login to manage your parking</p>
               </div>
-
-              {!otpSent ? (
-                <form onSubmit={handleRegister}>
-                  <label>Username</label>
-                  <input type="text" placeholder="Choose username" value={registerUsername}
-                    onChange={(e) => setRegisterUsername(e.target.value)} minLength={3} maxLength={40} required />
-                  <label>Email Address</label>
-                  <input type="email" placeholder="Enter your email address" value={registerEmail}
-                    onChange={(e) => setRegisterEmail(e.target.value)} required />
-                  <label>Password</label>
-                  <input type="password" placeholder="Choose password" value={registerPassword}
-                    onChange={(e) => setRegisterPassword(e.target.value)} minLength={8} required />
-                  <button className="primary-btn" type="submit">Send Verification OTP</button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp}>
-                  <p className="subtitle">Enter the 6-digit code sent to {registerEmail}</p>
-                  <label>Email OTP</label>
-                  <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Enter 6-digit OTP"
-                    value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    pattern="[0-9]{6}" maxLength={6} required />
-                  <button className="primary-btn" type="submit">Verify Email & Create Account</button>
-                  <button className="secondary-btn" type="button" onClick={handleResendOtp}>Resend OTP</button>
-                </form>
-              )}
-
-              {error && (
-                <div className="error-box">
-                  {error}
-                </div>
-              )}
-
-              <p className="auth-switch">
-                New user?
-
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    setRegisterMode(
-                      true
-                    );
-                    setError("");
-                  }}
-                >
-                  Register here
-                </button>
+              <form onSubmit={handleLogin}>
+                <label>Username</label>
+                <input type="text" placeholder="Enter username" value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)} autoComplete="username" required />
+                <label>Password</label>
+                <input type="password" placeholder="Enter password" value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
+                <button className="primary-btn" type="submit">Login</button>
+              </form>
+              {error && <div className="error-box">{error}</div>}
+              <p className="auth-switch">New user?
+                <button type="button" className="link-btn" onClick={() => {
+                  setRegisterMode(true); setOtpSent(false); setError(""); setCaptchaToken("");
+                }}>Register here</button>
               </p>
             </>
           ) : (
             <>
               <div className="auth-heading">
-                <h2>
-                  Create Account
-                </h2>
-
-                <p>
-                  Register as a parking user
-                </p>
+                <h2>{otpSent ? "Verify Your Email" : "Create Account"}</h2>
+                <p>{otpSent ? "Enter the code sent to your email" : "Register as a parking user"}</p>
               </div>
-
-              <form
-                onSubmit={
-                  handleRegister
-                }
-              >
-                <label>
-                  Username
-                </label>
-
-                <input
-                  type="text"
-                  placeholder="Choose username"
-                  value={
-                    registerUsername
-                  }
-                  onChange={(e) =>
-                    setRegisterUsername(
-                      e.target.value
-                    )
-                  }
-                  required
-                />
-
-                <label>
-                  Password
-                </label>
-
-                <input
-                  type="password"
-                  placeholder="Choose password"
-                  value={
-                    registerPassword
-                  }
-                  onChange={(e) =>
-                    setRegisterPassword(
-                      e.target.value
-                    )
-                  }
-                  required
-                />
-
-                <button
-                  className="primary-btn"
-                  type="submit"
-                >
-                  Register
-                </button>
-              </form>
-
-              {error && (
-                <div className="error-box">
-                  {error}
-                </div>
+              {!otpSent ? (
+                <form onSubmit={handleRegister}>
+                  <label>Username</label>
+                  <input type="text" placeholder="Choose username" value={registerUsername}
+                    onChange={(e) => setRegisterUsername(e.target.value)} minLength={3} maxLength={40}
+                    autoComplete="username" required />
+                  <label>Email Address</label>
+                  <input type="email" placeholder="Enter your email address" value={registerEmail}
+                    onChange={(e) => setRegisterEmail(e.target.value)} autoComplete="email" required />
+                  <label>Password</label>
+                  <input type="password" placeholder="Choose password (minimum 8 characters)" value={registerPassword}
+                    onChange={(e) => setRegisterPassword(e.target.value)} minLength={8}
+                    autoComplete="new-password" required />
+                  <div className="captcha-area">
+                    <div ref={captchaRef} />
+                    {!import.meta.env.VITE_RECAPTCHA_SITE_KEY && (
+                      <p className="captcha-help">Google reCAPTCHA site key is not configured yet.</p>
+                    )}
+                  </div>
+                  <button className="primary-btn" type="submit"
+                    disabled={!captchaToken || !import.meta.env.VITE_RECAPTCHA_SITE_KEY}>
+                    Send Verification OTP
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <p className="otp-destination">A 6-digit verification code was sent to <strong>{registerEmail}</strong>.</p>
+                  <form onSubmit={handleVerifyOtp}>
+                    <label>Email OTP</label>
+                    <input type="text" inputMode="numeric" autoComplete="one-time-code"
+                      placeholder="Enter 6-digit OTP" value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                      pattern="[0-9]{6}" maxLength={6} required />
+                    <button className="primary-btn" type="submit">Verify Email & Create Account</button>
+                    <button className="secondary-btn" type="button" onClick={handleResendOtp}>Resend OTP</button>
+                  </form>
+                </>
               )}
-
-              <p className="auth-switch">
-                Already have an account?
-
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    setRegisterMode(
-                      false
-                    );
-                    setError("");
-                  }}
-                >
-                  Login
-                </button>
+              {error && <div className="error-box">{error}</div>}
+              <p className="auth-switch">Already have an account?
+                <button type="button" className="link-btn" onClick={() => {
+                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError(""); setCaptchaToken("");
+                }}>Login</button>
               </p>
             </>
           )}
-
           <div className="auth-footer">
-            <span>
-              JWT Authentication
-            </span>
-
-            <span>•</span>
-
-            <span>
-              Microservices
-            </span>
+            <span>JWT Authentication</span><span>•</span><span>Microservices</span>
           </div>
-
         </div>
       </div>
     );

@@ -12,9 +12,11 @@ public class ParkingService {
     private final ParkingSlotRepository parkingSlotRepository;
     public ParkingService(ParkingSlotRepository repository) { this.parkingSlotRepository = repository; }
 
+    @Transactional
     public ParkingSlot addSlot(ParkingSlot slot) {
         slot.setId(null);
-        return parkingSlotRepository.save(slot);
+        slot.setAvailable(true);
+        return parkingSlotRepository.saveAndFlush(slot);
     }
 
     public List<ParkingSlot> getAllSlots() { return parkingSlotRepository.findAll(); }
@@ -35,11 +37,14 @@ public class ParkingService {
         ParkingSlot slot = parkingSlotRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Parking slot not found"));
         slot.setAvailable(available);
-        return parkingSlotRepository.save(slot);
+        return parkingSlotRepository.saveAndFlush(slot);
     }
 
+    @Transactional
     public void deleteSlot(Long id) {
-        if (!parkingSlotRepository.existsById(id)) throw new RuntimeException("Parking slot not found");
-        parkingSlotRepository.deleteById(id);
+        ParkingSlot slot = parkingSlotRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Parking slot not found"));
+        parkingSlotRepository.delete(slot);
+        parkingSlotRepository.flush();
     }
 }

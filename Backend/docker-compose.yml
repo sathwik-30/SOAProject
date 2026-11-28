@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: parkgrid-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-parkgrid}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in Backend/.env}
+      POSTGRES_DB: parkgrid_auth
+    volumes:
+      - parkgrid_pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-parkgrid}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  eureka:
+    build: ./Eurekaserver2
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+
+  auth-service:
+    build: ./auth-service
+    restart: unless-stopped
+    environment: &service-env
+      DB_URL: jdbc:postgresql://postgres:5432/parkgrid_auth
+      DB_USERNAME: ${DB_USERNAME:-parkgrid}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in Backend/.env}
+      EUREKA_URL: http://eureka:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-3600000}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  parking-service:
+    build: ./parking-service
+    restart: unless-stopped
+    environment: *service-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  booking-service:
+    build: ./booking-service
+    restart: unless-stopped
+    environment: *service-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  billing-service:
+    build: ./billing-service
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/parkgrid_billing
+      DB_USERNAME: ${DB_USERNAME:-parkgrid}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in Backend/.env}
+      EUREKA_URL: http://eureka:8761/eureka/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  api-gateway:
+    build: ./api-gateway1
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://eureka:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-3600000}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - eureka
+      - auth-service
+      - parking-service
+      - booking-service
+      - billing-service
+
+volumes:
+  parkgrid_pgdata:

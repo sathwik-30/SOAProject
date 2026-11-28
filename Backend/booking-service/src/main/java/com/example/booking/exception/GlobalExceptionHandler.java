@@ -12,59 +12,41 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // Handle booking-related runtime errors
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<Map<String, Object>> handleRuntimeException(
-            RuntimeException ex) {
-
-        Map<String, Object> response = new HashMap<>();
-
-        String message = ex.getMessage();
-
-        if ("Parking slot is not available".equals(message)) {
-
-            response.put("status", 400);
-            response.put("error", "Bad Request");
-            response.put("message", message);
-
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(response);
-        }
-
-        response.put("status", 400);
-        response.put("error", "Bad Request");
-        response.put("message", message);
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(response);
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleBadRequest(IllegalArgumentException ex) {
+        HttpStatus status = "Booking not found".equals(ex.getMessage())
+                ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+        return error(status, ex.getMessage());
     }
 
-    // Handle validation errors
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(IllegalStateException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(SecurityException ex) {
+        return error(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidationException(
-            MethodArgumentNotValidException ex) {
+    public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException ex) {
+        Map<String, Object> messages = new HashMap<>();
+        ex.getBindingResult().getFieldErrors().forEach(fieldError ->
+                messages.put(fieldError.getField(), fieldError.getDefaultMessage()));
 
-        Map<String, Object> errors = new HashMap<>();
+        Map<String, Object> body = new HashMap<>();
+        body.put("status", HttpStatus.BAD_REQUEST.value());
+        body.put("error", "Validation Failed");
+        body.put("messages", messages);
+        return ResponseEntity.badRequest().body(body);
+    }
 
-        ex.getBindingResult()
-                .getFieldErrors()
-                .forEach(error ->
-                        errors.put(
-                                error.getField(),
-                                error.getDefaultMessage()
-                        )
-                );
-
-        Map<String, Object> response = new HashMap<>();
-
-        response.put("status", 400);
-        response.put("error", "Validation Failed");
-        response.put("messages", errors);
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(response);
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("status", status.value());
+        body.put("error", status.getReasonPhrase());
+        body.put("message", message);
+        return ResponseEntity.status(status).body(body);
     }
 }

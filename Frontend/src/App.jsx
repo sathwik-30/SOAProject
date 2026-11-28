@@ -311,14 +311,26 @@ function App() {
           password: registerPassword
         })
       });
-      const data = await response.json().catch(() => ({}));
+      const responseText = await response.text();
+      let data = {};
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        data = { message: responseText };
+      }
+
       if (!response.ok) {
-        setError(data.message || data.error || `Registration failed (HTTP ${response.status}).`);
+        const serverMessage = data.message || data.error || data.detail;
+        setError(
+          serverMessage ||
+          `Registration failed (HTTP ${response.status}). Check Auth Service logs and API Gateway routing.`
+        );
         return;
       }
+
       setOtpCode("");
       setOtpSent(true);
-      setError(data.message || "OTP sent. Check your email.");
+      setError(data.message || "OTP request accepted. Check your inbox and spam folder.");
     } catch (err) {
       console.error("Registration request failed:", err);
       setError("Cannot connect to API Gateway. Make sure the gateway and Auth Service are running.");

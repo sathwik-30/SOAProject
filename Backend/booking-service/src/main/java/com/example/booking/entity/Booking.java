@@ -1,6 +1,7 @@
 package com.example.booking.entity;
 
 import jakarta.persistence.Entity;
+import java.time.LocalDateTime;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -26,6 +27,10 @@ public class Booking {
     private String bookingDate;
 
     private String status;
+
+    private LocalDateTime checkInTime;
+
+    private LocalDateTime checkOutTime;
 
     public Booking() {
     }
@@ -69,6 +74,14 @@ public class Booking {
     public void setBookingDate(String bookingDate) {
         this.bookingDate = bookingDate;
     }
+
+    public LocalDateTime getCheckInTime() { return checkInTime; }
+
+    public void setCheckInTime(LocalDateTime checkInTime) { this.checkInTime = checkInTime; }
+
+    public LocalDateTime getCheckOutTime() { return checkOutTime; }
+
+    public void setCheckOutTime(LocalDateTime checkOutTime) { this.checkOutTime = checkOutTime; }
 
     public String getStatus() {
         return status;

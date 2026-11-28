@@ -60,8 +60,9 @@ public class AuthService {
             throw new RuntimeException("Username already exists. Please choose another username.");
         }
 
-        PendingRegistration pending = pendingUsers.findByEmail(email)
-                .orElseGet(PendingRegistration::new);
+        java.util.Optional<PendingRegistration> existingPending = pendingUsers.findByEmail(email);
+        existingPending.ifPresent(this::enforceOtpCooldown);
+        PendingRegistration pending = existingPending.orElseGet(PendingRegistration::new);
 
         if (pendingUsers.existsByUsername(username)
                 && (pending.getId() == null || !username.equals(pending.getUsername()))) {
@@ -86,10 +87,7 @@ public class AuthService {
         PendingRegistration pending = pendingUsers.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("No pending registration found"));
 
-        if (pending.getLastSentAt() != null
-                && pending.getLastSentAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
-            throw new RuntimeException("Please wait 60 seconds before requesting another OTP");
-        }
+        enforceOtpCooldown(pending);
 
         String otp = prepareOtp(pending);
         pendingUsers.save(pending);
@@ -103,7 +101,7 @@ public class AuthService {
         PendingRegistration pending = pendingUsers.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("No pending registration found"));
 
-        if (pending.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (pending.getExpiresAt() == null || !pending.getExpiresAt().isAfter(LocalDateTime.now())) {
             throw new RuntimeException("OTP expired. Please register again.");
         }
         if (pending.getAttempts() >= 5) {
@@ -139,6 +137,13 @@ public class AuthService {
         }
 
         return jwtService.generateToken(user.getUsername(), user.getRole());
+    }
+
+    private void enforceOtpCooldown(PendingRegistration pending) {
+        if (pending.getLastSentAt() != null
+                && pending.getLastSentAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
+            throw new RuntimeException("Please wait 60 seconds before requesting another OTP");
+        }
     }
 
     private String prepareOtp(PendingRegistration pending) {

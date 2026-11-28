@@ -46,7 +46,9 @@ public class BillingService {
                 .orElseGet(() -> {
                     bill.setId(null);
                     bill.setUsername(bill.getUsername().trim());
-                    bill.setAmount(roundCurrency(bill.getAmount()));
+                    // A new booking must never inherit a fixed/default fee.
+                    // The booking service calculates the actual amount at checkout.
+                    bill.setAmount(0.0);
                     bill.setPaymentStatus("PENDING");
                     return billRepository.save(bill);
                 });

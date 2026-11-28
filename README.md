@@ -70,7 +70,7 @@ All calls go through http://localhost:8080. Add Authorization: Bearer <JWT> to p
 | GET | /parking/slots/{id} | USER, ADMIN | Read one slot |
 | POST | /parking/slots | ADMIN | Create slot |
 | PUT | /parking/slots/{id} | ADMIN | Update slot |
-| PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Change availability |
+| PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Mark slot unavailable |\n| PUT | /parking/slots/{id}/availability?available=true | ADMIN | Manually free a parking slot |
 | DELETE | /parking/slots/{id} | ADMIN | Delete slot |
 | POST | /bookings | USER, ADMIN | Book a slot; username is taken from verified JWT at Gateway |
 | POST | /bookings/{id}/check-in | Booking owner | Check in and mark booking ACTIVE |
@@ -128,7 +128,7 @@ The Gateway overwrites the X-Username header using the validated JWT and the Boo
 ## Role permissions
 
 - USER: view parking, create bookings, view their own bookings and bills, and check in/out only their own bookings.
-- ADMIN: manage parking slots, view all bookings and bills, create bills, and override-release bookings.
+- ADMIN: add, update and remove parking slots; manually free an unavailable slot; view all bookings and bills; create bills; and override-release bookings.\n- The admin parking screen displays Free Slot for unavailable slots and Remove Slot for every slot. Both actions require confirmation. Removing a slot referenced by booking history may be rejected by the database; release its booking first. Manually freeing a slot does not complete or cancel its booking, so use the booking Release Slot action when an active booking must also be closed.
 - Missing or invalid JWT: HTTP 401.
 - Authenticated role without permission: HTTP 403.
 

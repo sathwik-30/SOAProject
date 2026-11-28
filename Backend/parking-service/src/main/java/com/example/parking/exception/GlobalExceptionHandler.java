@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -17,6 +18,12 @@ public class GlobalExceptionHandler {
         HttpStatus status = "Parking slot not found".equals(ex.getMessage())
                 ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
         return error(status, ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDatabaseConstraint(DataIntegrityViolationException ex) {
+        return error(HttpStatus.CONFLICT,
+                "Cannot remove this parking slot because booking history still references it.");
     }
 
     @ExceptionHandler(IllegalStateException.class)

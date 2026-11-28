@@ -1,9 +1,8 @@
 package com.example.booking.service;
 
 import java.util.List;
-
 import org.springframework.stereotype.Service;
-
+import org.springframework.transaction.annotation.Transactional;
 import com.example.booking.client.BillingClient;
 import com.example.booking.client.ParkingClient;
 import com.example.booking.dto.BillingRequest;
@@ -13,66 +12,36 @@ import com.example.booking.repository.BookingRepository;
 
 @Service
 public class BookingService {
-
     private final BookingRepository bookingRepository;
     private final ParkingClient parkingClient;
     private final BillingClient billingClient;
 
-    public BookingService(
-            BookingRepository bookingRepository,
-            ParkingClient parkingClient,
-            BillingClient billingClient) {
-
-        this.bookingRepository = bookingRepository;
+    public BookingService(BookingRepository repository, ParkingClient parkingClient, BillingClient billingClient) {
+        this.bookingRepository = repository;
         this.parkingClient = parkingClient;
         this.billingClient = billingClient;
     }
 
+    @Transactional
     public Booking createBooking(Booking booking) {
+        if (booking.getUsername() == null || booking.getUsername().isBlank())
+            throw new IllegalArgumentException("Authenticated username is required");
 
-        // 1. Check parking slot
-        ParkingSlotResponse slot =
-                parkingClient.getParkingSlot(
-                        booking.getParkingSlotId()
-                );
+        ParkingSlotResponse slot = parkingClient.getParkingSlot(booking.getParkingSlotId());
+        if (!slot.isAvailable()) throw new IllegalStateException("Parking slot is not available");
 
-        // 2. Check availability
-        if (!slot.isAvailable()) {
-            throw new RuntimeException(
-                    "Parking slot is not available"
-            );
-        }
-
-        // 3. Set booking status
+        booking.setUsername(booking.getUsername().trim());
         booking.setStatus("BOOKED");
+        Booking saved = bookingRepository.save(booking);
 
-        // 4. Save booking
-        Booking savedBooking =
-                bookingRepository.save(booking);
-
-        // 5. Make parking slot unavailable
-        parkingClient.updateAvailability(
-                booking.getParkingSlotId(),
-                false
-        );
-
-        // 6. Automatically create billing record
-        BillingRequest billingRequest =
-                new BillingRequest(
-                        savedBooking.getId(),
-                        savedBooking.getUsername(),
-                        1000.0
-                );
-
-        billingClient.createBill(
-                billingRequest
-        );
-
-        // 7. Return booking
-        return savedBooking;
+        parkingClient.updateAvailability(booking.getParkingSlotId(), false);
+        billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 1000.0));
+        return saved;
     }
 
-    public List<Booking> getAllBookings() {
-        return bookingRepository.findAll();
+    public List<Booking> getAllBookings() { return bookingRepository.findAll(); }
+
+    public List<Booking> getBookingsForUser(String username) {
+        return bookingRepository.findByUsernameOrderByIdDesc(username);
     }
 }

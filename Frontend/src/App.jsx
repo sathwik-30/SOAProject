@@ -779,12 +779,21 @@ function App() {
     setError("");
     try {
       const response = await apiRequest(`/bookings/${bookingId}/admin-release`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Unable to release slot");
+      const responseText = await response.text();
+      let data = {};
+      if (responseText) {
+        try { data = JSON.parse(responseText); }
+        catch { data = { message: responseText }; }
+      }
+      if (!response.ok) {
+        const detail = data.message || data.error || data.detail || responseText || "No error details returned by server.";
+        throw new Error(`Release failed (HTTP ${response.status}): ${detail}`);
+      }
       alert("Booking closed and parking slot released.");
       await loadAdminData(token);
       await loadParkingSlots(token);
     } catch (error) {
+      console.error("Admin release booking error:", error);
       setError(error.message || "Unable to release parking slot.");
     }
   };

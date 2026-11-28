@@ -1,6 +1,7 @@
 package com.example.booking.controller;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,5 +30,22 @@ public class BookingController {
     @GetMapping("/my")
     public ResponseEntity<List<Booking>> getMyBookings(@RequestHeader("X-Username") String username) {
         return ResponseEntity.ok(bookingService.getBookingsForUser(username));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Booking> getBookingById(@PathVariable Long id) {
+        return ResponseEntity.ok(bookingService.getBookingById(id));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<Booking> updateStatus(@PathVariable Long id,
+            @RequestBody Map<String, String> request) {
+        return ResponseEntity.ok(bookingService.updateBookingStatus(id, request.get("status")));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteBooking(@PathVariable Long id) {
+        bookingService.deleteBooking(id);
+        return ResponseEntity.noContent().build();
     }
 }

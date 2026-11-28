@@ -1,4 +1,4 @@
-# ParkGrid – Smart Parking Management System
+# ParkGrid – Smart Urban Parking System
 
 ParkGrid is a Spring Boot microservices application with a React + Vite frontend for parking-slot discovery, bookings and billing.
 
@@ -7,46 +7,52 @@ ParkGrid is a Spring Boot microservices application with a React + Vite frontend
 | Component | Port | Responsibility |
 |---|---:|---|
 | React + Vite | 5173 | User and admin interface |
-| API Gateway | 8080 | Single API entry point, JWT and role checks, service routing |
+| API Gateway | 8080 | API entry point, JWT validation and routing |
 | Eureka Server | 8761 | Service discovery |
-| Auth Service | 8081 | Registration, login, BCrypt password hashing and JWT |
-| Parking Service | 8082 | Parking slot CRUD and availability |
-| Booking Service | 8083 | Booking creation and orchestration |
-| Billing Service | 8084 | Bill creation and user bill lookup |
-| PostgreSQL | 5432 | Persistent relational data |
+| Auth Service | 8081 | Registration, email OTP verification, login and JWT |
+| Parking Service | 8082 | Parking slot management |
+| Booking Service | 8083 | Booking lifecycle |
+| Billing Service | 8084 | Parking fee and bill management |
+| PostgreSQL | 5432 | Persistent data |
 
-## Start the database
+## Local setup (without Docker)
 
-Install Docker Desktop, then run from the repository root:
+1. Install Java 17, Maven, Node.js and PostgreSQL.
+2. Create the PostgreSQL database used by the auth service (default: `parkgrid_auth`).
+3. Check each backend service's `application.properties` for its database URL, username and password. The defaults are for local development only.
+4. Configure the environment variables listed below before starting the Auth Service.
 
-```bash
-docker compose up -d postgres
+### Environment variables
+
+Set these in your local environment (do not commit real values):
+
+- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`: PostgreSQL connection.
+- `EUREKA_URL`: Eureka URL (default `http://localhost:8761/eureka/`).
+- `JWT_SECRET`: same strong secret in Auth Service and API Gateway (at least 32 bytes).
+- `JWT_EXPIRATION`: token lifetime in milliseconds.
+- `MAIL_USERNAME`: Gmail address used to send registration OTPs.
+- `MAIL_PASSWORD`: Gmail App Password (not your normal Gmail password).
+- `RECAPTCHA_SECRET_KEY`: Google reCAPTCHA v2 secret key.
+
+Create a local `Frontend/.env` file containing:
+
+```env
+VITE_RECAPTCHA_SITE_KEY=your-google-recaptcha-v2-site-key
 ```
 
-The default local database settings are for classroom development only. Override them with DB_URL, DB_USERNAME and DB_PASSWORD before using this outside a local lab.
+Add `localhost` to the allowed domains when creating the reCAPTCHA v2 checkbox keys. Restart the Vite development server after changing `Frontend/.env`.
+
+Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The repository's `.env.example` files contain placeholders only.
 
 ## Start backend services
 
-Open separate terminals. Start Eureka first, then Auth, Parking, Billing, Booking, and finally the Gateway. From each service directory run:
+Open separate terminals. Start Eureka first, then Auth, Parking, Billing, Booking and finally the API Gateway. From each service directory run:
 
 ```bash
 mvn spring-boot:run
 ```
 
-Service directories are under Backend/: Eurekaserver2, auth-service, parking-service, booking-service, billing-service, and api-gateway1.
-
-All services use the same local PostgreSQL database in this student project for simple setup. For production, give each service ownership of its own database/schema and avoid cross-service table access.
-
-### Environment variables
-
-Set the same JWT secret in Auth and Gateway:
-
-- JWT_SECRET: shared HMAC secret (use a strong secret of at least 32 bytes)
-- JWT_EXPIRATION: token lifetime in milliseconds (default 3600000)
-- DB_URL, DB_USERNAME, DB_PASSWORD: database connection
-- EUREKA_URL: Eureka URL (default http://localhost:8761/eureka/)
-
-Do not commit real secrets or production credentials.
+Service directories are under `Backend/`: `Eurekaserver2`, `auth-service`, `parking-service`, `booking-service`, `billing-service` and `api-gateway1`.
 
 ## Start frontend
 
@@ -56,94 +62,48 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally http://localhost:5173).
+Open the Vite URL printed in the terminal (normally `http://localhost:5173`).
+
+## Registration and login flow
+
+1. The user enters a username, email address and password on the registration screen.
+2. The frontend obtains a Google reCAPTCHA v2 checkbox token.
+3. The Auth Service validates the CAPTCHA and sends a six-digit OTP to the supplied email address.
+4. The registration details and a hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
+5. The user enters the OTP. The Auth Service checks the code and its expiry.
+6. Only after successful OTP verification is the user inserted into `users` with `emailVerified=true`, and the pending registration is deleted.
+7. Login uses username and password only. No OTP is requested during login.
+
+OTP validity is five minutes, incorrect attempts are limited, and resend requests have a cooldown. Email delivery requires valid Gmail SMTP environment variables and CAPTCHA requires both the frontend site key and backend secret key.
 
 ## API examples
 
-All calls go through http://localhost:8080. Add Authorization: Bearer <JWT> to protected requests.
+All calls go through `http://localhost:8080`. Add `Authorization: Bearer <JWT>` to protected requests.
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | /auth/register | Public | Register a USER account |
-| POST | /auth/login | Public | Login and receive JWT |
-| GET | /parking/slots | USER, ADMIN | List parking slots |
-| GET | /parking/slots/{id} | USER, ADMIN | Read one slot |
-| POST | /parking/slots | ADMIN | Create slot |
-| PUT | /parking/slots/{id} | ADMIN | Update slot |
-| PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Mark slot unavailable |\n| PUT | /parking/slots/{id}/availability?available=true | ADMIN | Manually free a parking slot |
-| DELETE | /parking/slots/{id} | ADMIN | Delete slot |
-| POST | /bookings | USER, ADMIN | Book a slot; username is taken from verified JWT at Gateway |
-| POST | /bookings/{id}/check-in | Booking owner | Check in and mark booking ACTIVE |
-| POST | /bookings/{id}/check-out | Booking owner | Complete booking and release parking slot |
-| POST | /bookings/{id}/admin-release | ADMIN | Override checkout and release parking slot |
-| PATCH | /bookings/{id}/status | ADMIN | Update booking status |
-| GET | /bookings/my | USER, ADMIN | Current user's bookings |
-| GET | /bookings | ADMIN | List all bookings |
-| GET | /billing/my | USER, ADMIN | Current user's bills |
-| GET | /billing | ADMIN | List all bills |
-| POST | /billing | ADMIN/service | Create bill |
+| POST | `/auth/register` | Public | Start registration and send OTP |
+| POST | `/auth/verify-otp` | Public | Verify OTP and create account |
+| POST | `/auth/resend-otp?email=...` | Public | Resend registration OTP |
+| POST | `/auth/login` | Public | Login and receive JWT |
+| GET | `/parking/slots` | USER, ADMIN | List parking slots |
+| POST | `/parking/slots` | ADMIN | Create parking slot |
+| POST | `/bookings` | USER | Create booking |
+| GET | `/bookings/my` | USER | View own bookings |
+| GET | `/bookings` | ADMIN | View all bookings |
+| GET | `/billing/my` | USER | View own bills |
+| GET | `/billing` | ADMIN | View all bills |
 
-### Example registration
-
-```json
-{
-  "username": "student1",
-  "password": "StrongPassword123"
-}
-```
-
-Public registration always creates the USER role. Create administrator accounts through a controlled, trusted administrative process; never accept an ADMIN role from public registration.
-
-### Example parking slot
-
-```json
-{
-  "slotNumber": "A-01",
-  "location": "Block A",
-  "available": true
-}
-```
-
-### Example booking
-
-```json
-{
-  "parkingSlotId": 1,
-  "bookingDate": "2026-11-28"
-}
-```
-
-The Gateway overwrites the X-Username header using the validated JWT and the Booking Controller uses that identity rather than trusting a username from the request body.
+Public registration creates USER accounts only. Never accept an ADMIN role from public registration.
 
 ## Booking lifecycle
 
 `AVAILABLE → BOOKED → ACTIVE → COMPLETED → AVAILABLE`
 
 - Creating a booking marks its parking slot unavailable.
-- The booking owner checks in to move BOOKED to ACTIVE; the service records checkInTime.
-- The booking owner checks out to move ACTIVE to COMPLETED; the service records checkOutTime and marks the parking slot available again.
-- An ADMIN can use the admin-release endpoint to close a BOOKED or ACTIVE booking and release its slot.
-- The student UI shows their booking history, timestamps and the appropriate Check In / Check Out action. The admin booking table provides a Release Slot override.
-
-## Role permissions
-
-- USER: view parking, create bookings, view their own bookings and bills, and check in/out only their own bookings.
-- ADMIN: add, update and remove parking slots; manually free an unavailable slot; view all bookings and bills; create bills; and override-release bookings.\n- The admin parking screen displays Free Slot for unavailable slots and Remove Slot for every slot. Both actions require confirmation. Removing a slot referenced by booking history may be rejected by the database; release its booking first. Manually freeing a slot does not complete or cancel its booking, so use the booking Release Slot action when an active booking must also be closed.
-- Missing or invalid JWT: HTTP 401.
-- Authenticated role without permission: HTTP 403.
-
-## Database checks
-
-Connect to the parkgrid_auth database and inspect the generated tables:
-
-```sql
-SELECT * FROM users;
-SELECT * FROM parking_slot;
-SELECT * FROM booking;
-SELECT * FROM bill;
-```
-
-Hibernate creates/updates tables for this local demo. For a production deployment, use versioned migrations (Flyway or Liquibase), separate database ownership per service, and least-privilege DB accounts.
+- The booking owner checks in to move BOOKED to ACTIVE.
+- The booking owner checks out to move ACTIVE to COMPLETED and release the slot.
+- An ADMIN can release an active or booked reservation.
 
 ## Quality checks
 
@@ -161,12 +121,12 @@ Each backend service:
 mvn clean verify
 ```
 
-GitHub Actions runs the frontend build and Maven verification for all six Spring services on pushes and pull requests.
+GitHub Actions runs the frontend build and Maven verification for the backend services on pushes and pull requests.
 
-## Important production-hardening notes
+## Production-hardening notes
 
-- The project currently uses synchronous Feign calls from Booking to Parking and Billing. A local database transaction cannot roll back remote service side effects. For production-grade reliability, add a Saga/outbox workflow, idempotency keys, retry limits and compensating actions.
-- Protect service ports from public access; route external traffic through the Gateway. Gateway headers such as X-Username are trusted only when direct service access is blocked or independently authenticated.
-- Move from ddl-auto=update to Flyway/Liquibase migrations before production.
-- Configure CORS for the exact frontend origin when deploying.
-- Add integration tests for gateway authentication, role permissions, CRUD flows, booking failure compensation and billing isolation.
+- Use versioned database migrations (Flyway or Liquibase) instead of relying on Hibernate `ddl-auto=update`.
+- Use separate database ownership and least-privilege DB accounts for each service.
+- Protect service ports and route external traffic through the API Gateway.
+- Use a strong JWT secret and restrict CORS to the deployed frontend origin.
+- Add integration tests for OTP delivery, CAPTCHA validation, gateway authentication, role permissions, booking workflows and billing.

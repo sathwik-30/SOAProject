@@ -181,8 +181,12 @@ public class BookingService {
     }
 
     /**
-     * First hour is free. Once usage exceeds one hour, charge ₹100 per hour
-     * for the full parking duration (prorated by minutes).
+     * ParkGrid fee policy:
+     * - Total duration up to and including 60 minutes: FREE.
+     * - If total duration exceeds 60 minutes, charge ₹100/hour from the
+     *   beginning of the stay, prorated by minutes.
+     *
+     * Examples: 60m = ₹0, 75m = ₹125, 90m = ₹150, 120m = ₹200.
      */
     private double calculateParkingCharge(LocalDateTime checkIn, LocalDateTime checkOut) {
         if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
@@ -194,8 +198,9 @@ public class BookingService {
             return 0.0;
         }
 
-        double hours = duration.toMillis() / 3_600_000.0;
-        return Math.round(hours * 100.0 * 100.0) / 100.0;
+        double totalMinutes = duration.toMillis() / 60_000.0;
+        double charge = (totalMinutes / 60.0) * 100.0;
+        return Math.round(charge * 100.0) / 100.0;
     }
 
     @Transactional

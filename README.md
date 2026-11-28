@@ -1,0 +1,158 @@
+# ParkGrid – Smart Parking Management System
+
+ParkGrid is a Spring Boot microservices application with a React + Vite frontend for parking-slot discovery, bookings and billing.
+
+## Architecture
+
+| Component | Port | Responsibility |
+|---|---:|---|
+| React + Vite | 5173 | User and admin interface |
+| API Gateway | 8080 | Single API entry point, JWT and role checks, service routing |
+| Eureka Server | 8761 | Service discovery |
+| Auth Service | 8081 | Registration, login, BCrypt password hashing and JWT |
+| Parking Service | 8082 | Parking slot CRUD and availability |
+| Booking Service | 8083 | Booking creation and orchestration |
+| Billing Service | 8084 | Bill creation and user bill lookup |
+| PostgreSQL | 5432 | Persistent relational data |
+
+## Start the database
+
+Install Docker Desktop, then run from the repository root:
+
+```bash
+docker compose up -d postgres
+```
+
+The default local database settings are for classroom development only. Override them with DB_URL, DB_USERNAME and DB_PASSWORD before using this outside a local lab.
+
+## Start backend services
+
+Open separate terminals. Start Eureka first, then Auth, Parking, Billing, Booking, and finally the Gateway. From each service directory run:
+
+```bash
+mvn spring-boot:run
+```
+
+Service directories are under Backend/: Eurekaserver2, auth-service, parking-service, booking-service, billing-service, and api-gateway1.
+
+All services use the same local PostgreSQL database in this student project for simple setup. For production, give each service ownership of its own database/schema and avoid cross-service table access.
+
+### Environment variables
+
+Set the same JWT secret in Auth and Gateway:
+
+- JWT_SECRET: shared HMAC secret (use a strong secret of at least 32 bytes)
+- JWT_EXPIRATION: token lifetime in milliseconds (default 3600000)
+- DB_URL, DB_USERNAME, DB_PASSWORD: database connection
+- EUREKA_URL: Eureka URL (default http://localhost:8761/eureka/)
+
+Do not commit real secrets or production credentials.
+
+## Start frontend
+
+```bash
+cd Frontend
+npm ci
+npm run dev
+```
+
+Open the Vite URL printed in the terminal (normally http://localhost:5173).
+
+## API examples
+
+All calls go through http://localhost:8080. Add Authorization: Bearer <JWT> to protected requests.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | /auth/register | Public | Register a USER account |
+| POST | /auth/login | Public | Login and receive JWT |
+| GET | /parking/slots | USER, ADMIN | List parking slots |
+| GET | /parking/slots/{id} | USER, ADMIN | Read one slot |
+| POST | /parking/slots | ADMIN | Create slot |
+| PUT | /parking/slots/{id} | ADMIN | Update slot |
+| PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Change availability |
+| DELETE | /parking/slots/{id} | ADMIN | Delete slot |
+| POST | /bookings | USER, ADMIN | Book a slot; username is taken from verified JWT at Gateway |
+| GET | /bookings/my | USER, ADMIN | Current user's bookings |
+| GET | /bookings | ADMIN | List all bookings |
+| GET | /billing/my | USER, ADMIN | Current user's bills |
+| GET | /billing | ADMIN | List all bills |
+| POST | /billing | ADMIN/service | Create bill |
+
+### Example registration
+
+```json
+{
+  "username": "student1",
+  "password": "StrongPassword123"
+}
+```
+
+Public registration always creates the USER role. Create administrator accounts through a controlled, trusted administrative process; never accept an ADMIN role from public registration.
+
+### Example parking slot
+
+```json
+{
+  "slotNumber": "A-01",
+  "location": "Block A",
+  "available": true
+}
+```
+
+### Example booking
+
+```json
+{
+  "parkingSlotId": 1,
+  "bookingDate": "2026-11-28"
+}
+```
+
+The Gateway overwrites the X-Username header using the validated JWT and the Booking Controller uses that identity rather than trusting a username from the request body.
+
+## Role permissions
+
+- USER: view parking, create bookings, view their own bookings and bills.
+- ADMIN: manage parking slots, view all bookings and bills, and create bills.
+- Missing or invalid JWT: HTTP 401.
+- Authenticated role without permission: HTTP 403.
+
+## Database checks
+
+Connect to the parkgrid_auth database and inspect the generated tables:
+
+```sql
+SELECT * FROM users;
+SELECT * FROM parking_slot;
+SELECT * FROM booking;
+SELECT * FROM bill;
+```
+
+Hibernate creates/updates tables for this local demo. For a production deployment, use versioned migrations (Flyway or Liquibase), separate database ownership per service, and least-privilege DB accounts.
+
+## Quality checks
+
+Frontend:
+
+```bash
+cd Frontend
+npm ci
+npm run build
+```
+
+Each backend service:
+
+```bash
+mvn clean verify
+```
+
+GitHub Actions runs the frontend build and Maven verification for all six Spring services on pushes and pull requests.
+
+## Important production-hardening notes
+
+- The project currently uses synchronous Feign calls from Booking to Parking and Billing. A local database transaction cannot roll back remote service side effects. For production-grade reliability, add a Saga/outbox workflow, idempotency keys, retry limits and compensating actions.
+- Protect service ports from public access; route external traffic through the Gateway. Gateway headers such as X-Username are trusted only when direct service access is blocked or independently authenticated.
+- Move from ddl-auto=update to Flyway/Liquibase migrations before production.
+- Configure CORS for the exact frontend origin when deploying.
+- Add integration tests for gateway authentication, role permissions, CRUD flows, booking failure compensation and billing isolation.

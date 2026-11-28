@@ -836,7 +836,7 @@ function App() {
             <>
               <div className="auth-heading">
                 <h2>{otpSent ? "Verify Your Email" : "Create Account"}</h2>
-                <p>{otpSent ? "Enter the code sent to your email" : "Register as a parking user"}</p>
+                <p>{otpSent ? "Verify your email to finish creating your account" : "Register as a parking user"}</p>
               </div>
               {!otpSent ? (
                 <form onSubmit={handleRegister}>
@@ -857,7 +857,7 @@ function App() {
                 </form>
               ) : (
                 <>
-                  <p className="otp-destination">A 6-digit verification code was sent to <strong>{registerEmail}</strong>.</p>
+                  <p className="otp-destination">A 6-digit verification code was sent to <strong>{registerEmail}</strong>. Your account is not registered yet. It will be created only after the correct OTP is verified.</p>
                   <form onSubmit={handleVerifyOtp}>
                     <label>Email OTP</label>
                     <input type="text" inputMode="numeric" autoComplete="one-time-code"

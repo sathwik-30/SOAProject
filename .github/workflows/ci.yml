@@ -40,3 +40,26 @@ jobs:
       - name: Build and test
         working-directory: Backend/${{ matrix.service }}
         run: mvn -B clean verify
+
+  docker-images:
+    name: Docker image - ${{ matrix.image.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - { name: frontend, context: ./Frontend }
+          - { name: eureka, context: ./Backend/Eurekaserver2 }
+          - { name: auth-service, context: ./Backend/auth-service }
+          - { name: parking-service, context: ./Backend/parking-service }
+          - { name: booking-service, context: ./Backend/booking-service }
+          - { name: billing-service, context: ./Backend/billing-service }
+          - { name: api-gateway, context: ./Backend/api-gateway1 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image.context }}
+          push: false
+          tags: parkgrid/${{ matrix.image.name }}:ci

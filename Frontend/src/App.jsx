@@ -30,9 +30,14 @@ function decodeJwt(token) {
 function getRoleFromToken(token) {
   const payload = decodeJwt(token);
 
-  return payload.role
-    ? String(payload.role).toUpperCase()
-    : "USER";
+  const rawRole = payload.role || payload.authorities || "USER";
+  const normalizedRole = Array.isArray(rawRole)
+    ? String(rawRole[0] || "USER")
+    : String(rawRole);
+
+  return normalizedRole
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
 }
 
 // Use browser local date instead of UTC date
@@ -63,9 +68,16 @@ function App() {
     localStorage.getItem("token")
   );
 
-  const [role, setRole] = useState(
-    localStorage.getItem("role") || "USER"
-  );
+  // Always derive the UI role from the signed-in token first.
+  // This prevents a stale localStorage role from showing USER actions to admins.
+  const [role, setRole] = useState(() => {
+    const savedToken = localStorage.getItem("token");
+    return savedToken
+      ? getRoleFromToken(savedToken)
+      : String(localStorage.getItem("role") || "USER")
+          .toUpperCase()
+          .replace(/^ROLE_/, "");
+  });
 
   const [username, setUsername] = useState(
     localStorage.getItem("username") || ""

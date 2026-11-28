@@ -114,6 +114,9 @@ function App() {
   const [newSlotLocation, setNewSlotLocation] =
     useState("");
 
+  const [deletingSlotId, setDeletingSlotId] =
+    useState(null);
+
   // ===================================================
   // BOOKING
   // ===================================================
@@ -593,6 +596,54 @@ function App() {
           "Unable to add parking slot."
         );
       }
+    }
+  };
+
+  // ===================================================
+  // ADMIN - REMOVE PARKING SLOT
+  // ===================================================
+
+  const handleDeleteSlot = async (slot) => {
+    if (!slot.available) {
+      setError("This parking slot is assigned. Release or complete its booking before removing it.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Remove parking slot ${slot.slotNumber} from the database? This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingSlotId(slot.id);
+    setError("");
+
+    try {
+      const response = await apiRequest(
+        `/parking/slots/${slot.id}`,
+        { method: "DELETE" }
+      );
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(
+          data?.message ||
+          (response.status === 409
+            ? "This slot is assigned to an active booking. Release the booking first."
+            : `Unable to remove parking slot (HTTP ${response.status}).`)
+        );
+      }
+
+      // DELETE returns HTTP 204; remove the row from the current UI immediately.
+      setSlots((currentSlots) =>
+        currentSlots.filter((currentSlot) => currentSlot.id !== slot.id)
+      );
+      alert(`Parking slot ${slot.slotNumber} was removed successfully.`);
+    } catch (error) {
+      if (error.message !== "Session expired") {
+        setError(error.message || "Unable to remove parking slot.");
+      }
+    } finally {
+      setDeletingSlotId(null);
     }
   };
 
@@ -1489,6 +1540,18 @@ function App() {
                       <div className="occupied-text">
                         Currently unavailable
                       </div>
+                    )}
+
+                    {role === "ADMIN" && (
+                      <button
+                        type="button"
+                        className="secondary-btn small-btn"
+                        onClick={() => handleDeleteSlot(slot)}
+                        disabled={!slot.available || deletingSlotId === slot.id}
+                        title={!slot.available ? "Release or complete the active booking before removing this slot" : "Permanently remove this slot"}
+                      >
+                        {deletingSlotId === slot.id ? "Removing..." : "Remove Slot"}
+                      </button>
                     )}
 
                   </div>

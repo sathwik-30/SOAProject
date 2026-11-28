@@ -170,8 +170,7 @@ public class AuthService {
             log.info("Registration OTP email accepted by SMTP for {}", mask(pending.getEmail()));
         } catch (MailException ex) {
             log.error("Failed to send ParkGrid registration OTP email. Check SMTP credentials and Gmail App Password.", ex);
-            throw new IllegalStateException(
-                    "Gmail could not send the verification email. Check MAIL_USERNAME, MAIL_PASSWORD and the Auth Service console logs.");
+            throw ex;
         }
     }
 

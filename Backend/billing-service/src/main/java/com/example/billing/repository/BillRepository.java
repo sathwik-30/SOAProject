@@ -10,4 +10,6 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
 
     List<Bill> findByUsername(String username);
 
+    java.util.Optional<Bill> findFirstByBookingIdOrderByIdDesc(Long bookingId);
+
 }

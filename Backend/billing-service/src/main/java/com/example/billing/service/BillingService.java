@@ -1,6 +1,7 @@
 package com.example.billing.service;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.billing.entity.Bill;
@@ -14,6 +15,21 @@ public class BillingService {
     public Bill createBill(Bill bill) {
         bill.setId(null);
         bill.setPaymentStatus("PENDING");
+        return billRepository.save(bill);
+    }
+
+    /**
+     * Updates the automatically generated bill for a booking at checkout.
+     * A bill is created with ₹0 when the booking is made.
+     */
+    @Transactional
+    public Bill updateBillAmount(Long bookingId, double amount) {
+        if (amount < 0 || !Double.isFinite(amount)) {
+            throw new IllegalArgumentException("Bill amount cannot be negative or invalid");
+        }
+        Bill bill = billRepository.findFirstByBookingIdOrderByIdDesc(bookingId)
+                .orElseThrow(() -> new IllegalArgumentException("Bill not found for booking"));
+        bill.setAmount(Math.round(amount * 100.0) / 100.0);
         return billRepository.save(bill);
     }
 

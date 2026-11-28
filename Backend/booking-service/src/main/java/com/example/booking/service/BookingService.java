@@ -1,6 +1,7 @@
 package com.example.booking.service;
 
 import java.util.List;
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.booking.client.BillingClient;
@@ -46,6 +47,52 @@ public class BookingService {
     public Booking getBookingById(Long id) {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Booking not found"));
+    }
+
+    @Transactional
+    public Booking checkIn(Long id, String username) {
+        Booking booking = getBookingById(id);
+        ensureOwner(booking, username);
+        if (!"BOOKED".equalsIgnoreCase(booking.getStatus())) {
+            throw new IllegalStateException("Only BOOKED bookings can be checked in");
+        }
+        booking.setStatus("ACTIVE");
+        booking.setCheckInTime(LocalDateTime.now());
+        return bookingRepository.save(booking);
+    }
+
+    @Transactional
+    public Booking checkOut(Long id, String username) {
+        Booking booking = getBookingById(id);
+        ensureOwner(booking, username);
+        return completeBookingAndReleaseSlot(booking);
+    }
+
+    @Transactional
+    public Booking adminRelease(Long id) {
+        Booking booking = getBookingById(id);
+        if ("COMPLETED".equalsIgnoreCase(booking.getStatus())
+                || "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+            throw new IllegalStateException("Booking is already closed");
+        }
+        return completeBookingAndReleaseSlot(booking);
+    }
+
+    private void ensureOwner(Booking booking, String username) {
+        if (username == null || !booking.getUsername().equals(username)) {
+            throw new SecurityException("You can only manage your own booking");
+        }
+    }
+
+    private Booking completeBookingAndReleaseSlot(Booking booking) {
+        if (!"ACTIVE".equalsIgnoreCase(booking.getStatus())
+                && !"BOOKED".equalsIgnoreCase(booking.getStatus())) {
+            throw new IllegalStateException("Only BOOKED or ACTIVE bookings can be checked out");
+        }
+        parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+        booking.setStatus("COMPLETED");
+        booking.setCheckOutTime(LocalDateTime.now());
+        return bookingRepository.save(booking);
     }
 
     @Transactional

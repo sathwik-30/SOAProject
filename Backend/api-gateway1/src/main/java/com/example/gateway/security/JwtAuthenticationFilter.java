@@ -72,7 +72,7 @@ public class JwtAuthenticationFilter implements GlobalFilter {
         if (path.startsWith("/parking/")) {
             if (HttpMethod.GET.equals(method)) return admin || user;
             if (HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method)
-                    || HttpMethod.PATCH.equals(method) || HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) return admin;
+                    || HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) return admin;
         }
 
         if (path.startsWith("/bookings")) {

@@ -1668,8 +1668,9 @@ function App() {
                     </div>
                   </div>
                   <div className="bill-details">
-                    <div><span>First 1 hour</span><strong>FREE</strong></div>
-                    <div><span>After 1 hour</span><strong>₹100 per hour</strong></div>
+                    <div><span>Up to 60 minutes</span><strong>FREE</strong></div>
+                    <div><span>Over 60 minutes</span><strong>₹100/hour for the full stay</strong></div>
+                    <div><span>1 hour 15 minutes</span><strong>₹125</strong></div>
                     <div><span>1.5 hours</span><strong>₹150</strong></div>
                     <div><span>2 hours</span><strong>₹200</strong></div>
                   </div>

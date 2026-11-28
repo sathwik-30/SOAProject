@@ -73,6 +73,10 @@ All calls go through http://localhost:8080. Add Authorization: Bearer <JWT> to p
 | PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Change availability |
 | DELETE | /parking/slots/{id} | ADMIN | Delete slot |
 | POST | /bookings | USER, ADMIN | Book a slot; username is taken from verified JWT at Gateway |
+| POST | /bookings/{id}/check-in | Booking owner | Check in and mark booking ACTIVE |
+| POST | /bookings/{id}/check-out | Booking owner | Complete booking and release parking slot |
+| POST | /bookings/{id}/admin-release | ADMIN | Override checkout and release parking slot |
+| PATCH | /bookings/{id}/status | ADMIN | Update booking status |
 | GET | /bookings/my | USER, ADMIN | Current user's bookings |
 | GET | /bookings | ADMIN | List all bookings |
 | GET | /billing/my | USER, ADMIN | Current user's bills |
@@ -111,10 +115,20 @@ Public registration always creates the USER role. Create administrator accounts 
 
 The Gateway overwrites the X-Username header using the validated JWT and the Booking Controller uses that identity rather than trusting a username from the request body.
 
+## Booking lifecycle
+
+`AVAILABLE → BOOKED → ACTIVE → COMPLETED → AVAILABLE`
+
+- Creating a booking marks its parking slot unavailable.
+- The booking owner checks in to move BOOKED to ACTIVE; the service records checkInTime.
+- The booking owner checks out to move ACTIVE to COMPLETED; the service records checkOutTime and marks the parking slot available again.
+- An ADMIN can use the admin-release endpoint to close a BOOKED or ACTIVE booking and release its slot.
+- The student UI shows their booking history, timestamps and the appropriate Check In / Check Out action. The admin booking table provides a Release Slot override.
+
 ## Role permissions
 
-- USER: view parking, create bookings, view their own bookings and bills.
-- ADMIN: manage parking slots, view all bookings and bills, and create bills.
+- USER: view parking, create bookings, view their own bookings and bills, and check in/out only their own bookings.
+- ADMIN: manage parking slots, view all bookings and bills, create bills, and override-release bookings.
 - Missing or invalid JWT: HTTP 401.
 - Authenticated role without permission: HTTP 403.
 

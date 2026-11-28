@@ -99,6 +99,9 @@ function App() {
 
   const [registerPassword, setRegisterPassword] =
     useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
 
   // ===================================================
   // GENERAL
@@ -290,69 +293,43 @@ function App() {
   // ===================================================
 
   const handleRegister = async (e) => {
-    e.preventDefault();
-
-    setError("");
-
+    e.preventDefault(); setError("");
     try {
-      const response = await fetch(
-        `${API_BASE}/auth/register`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            username:
-              registerUsername,
-            password:
-              registerPassword,
-            role: "USER",
-          }),
-        }
-      );
-
-      const data =
-        await response.json();
-
-      if (!response.ok) {
-        setError(
-          data.message ||
-            "Registration failed."
-        );
-        return;
-      }
-
-      alert(
-        "Registration successful! Please login."
-      );
-
-      setLoginUsername(
-        registerUsername
-      );
-
-      setLoginPassword(
-        registerPassword
-      );
-
-      setRegisterUsername("");
-      setRegisterPassword("");
-
-      setRegisterMode(false);
-    } catch (error) {
-      console.error(
-        "Registration error:",
-        error
-      );
-
-      setError(
-        "Cannot connect to Auth Service."
-      );
-    }
+      const response = await fetch(`${API_BASE}/auth/register`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(data.message || "Registration failed."); return; }
+      setOtpSent(true); setOtpCode(""); setError(data.message || "OTP sent. Check your email.");
+    } catch (err) { setError("Cannot connect to Auth Service."); }
   };
 
-  // ===================================================
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault(); setError("");
+    try {
+      const response = await fetch(`${API_BASE}/auth/verify-otp`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: registerEmail, otp: otpCode })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(data.message || "OTP verification failed."); return; }
+      alert(data.message || "Email verified. You can now log in.");
+      setLoginUsername(registerUsername);
+      setRegisterUsername(""); setRegisterEmail(""); setRegisterPassword("");
+      setOtpCode(""); setOtpSent(false); setRegisterMode(false);
+    } catch (err) { setError("Cannot connect to Auth Service."); }
+  };
+
+  const handleResendOtp = async () => {
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/auth/resend-otp?email=${encodeURIComponent(registerEmail)}`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      setError(data.message || (response.ok ? "OTP resent." : "Unable to resend OTP."));
+    } catch (err) { setError("Cannot connect to Auth Service."); }
+  };
+
   // PARKING - GET ALL
   // ===================================================
 
@@ -821,52 +798,30 @@ function App() {
                 </p>
               </div>
 
-              <form
-                onSubmit={handleLogin}
-              >
-                <label>
-                  Username
-                </label>
-
-                <input
-                  type="text"
-                  placeholder="Enter username"
-                  value={
-                    loginUsername
-                  }
-                  onChange={(e) =>
-                    setLoginUsername(
-                      e.target.value
-                    )
-                  }
-                  required
-                />
-
-                <label>
-                  Password
-                </label>
-
-                <input
-                  type="password"
-                  placeholder="Enter password"
-                  value={
-                    loginPassword
-                  }
-                  onChange={(e) =>
-                    setLoginPassword(
-                      e.target.value
-                    )
-                  }
-                  required
-                />
-
-                <button
-                  className="primary-btn"
-                  type="submit"
-                >
-                  Login
-                </button>
-              </form>
+              {!otpSent ? (
+                <form onSubmit={handleRegister}>
+                  <label>Username</label>
+                  <input type="text" placeholder="Choose username" value={registerUsername}
+                    onChange={(e) => setRegisterUsername(e.target.value)} minLength={3} maxLength={40} required />
+                  <label>Email Address</label>
+                  <input type="email" placeholder="Enter your email address" value={registerEmail}
+                    onChange={(e) => setRegisterEmail(e.target.value)} required />
+                  <label>Password</label>
+                  <input type="password" placeholder="Choose password" value={registerPassword}
+                    onChange={(e) => setRegisterPassword(e.target.value)} minLength={8} required />
+                  <button className="primary-btn" type="submit">Send Verification OTP</button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyOtp}>
+                  <p className="subtitle">Enter the 6-digit code sent to {registerEmail}</p>
+                  <label>Email OTP</label>
+                  <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Enter 6-digit OTP"
+                    value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    pattern="[0-9]{6}" maxLength={6} required />
+                  <button className="primary-btn" type="submit">Verify Email & Create Account</button>
+                  <button className="secondary-btn" type="button" onClick={handleResendOtp}>Resend OTP</button>
+                </form>
+              )}
 
               {error && (
                 <div className="error-box">

@@ -53,9 +53,11 @@ public class JwtAuthenticationFilter implements GlobalFilter {
             final String authenticatedUsername = username;
             ServerWebExchange trustedExchange = exchange.mutate()
                     .request(request -> request.headers(headers -> {
-                        // Never trust a client-supplied identity header.
+                        // Never trust client-supplied identity or role headers.
                         headers.remove("X-Username");
                         headers.add("X-Username", authenticatedUsername);
+                        headers.remove("X-Role");
+                        headers.add("X-Role", role);
                     }))
                     .build();
 
@@ -77,7 +79,8 @@ public class JwtAuthenticationFilter implements GlobalFilter {
 
         if (path.startsWith("/bookings")) {
             if (path.endsWith("/admin-release")) return admin;
-            if (HttpMethod.POST.equals(method)) return admin || user;
+            // Creating a booking is a customer action; admins manage records only.
+            if (HttpMethod.POST.equals(method)) return user;
             if (HttpMethod.GET.equals(method)) {
                 return path.equals("/bookings/my") ? (admin || user) : admin;
             }
@@ -85,6 +88,8 @@ public class JwtAuthenticationFilter implements GlobalFilter {
         }
 
         if (path.startsWith("/billing")) {
+            // This endpoint is reserved for direct service-to-service calls.
+            if (path.startsWith("/billing/internal/")) return false;
             if (HttpMethod.GET.equals(method)) {
                 return path.equals("/billing/my") ? (admin || user) : admin;
             }

@@ -1,0 +1,42 @@
+name: ParkGrid CI
+
+on:
+  push:
+    branches: [main, development, "feature/**", "fix/**"]
+  pull_request:
+    branches: [main, development]
+
+jobs:
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  backend:
+    name: ${{ matrix.service }} build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-service, parking-service, booking-service, billing-service, api-gateway1, Eurekaserver2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build and test
+        working-directory: Backend/${{ matrix.service }}
+        run: mvn -B clean verify

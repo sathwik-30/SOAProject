@@ -120,6 +120,28 @@ class AuthServiceTests {
     }
 
     @Test
+    void registerCannotBypassOtpResendCooldown() {
+        RegisterRequest register = new RegisterRequest();
+        register.setUsername("alice");
+        register.setEmail("alice@example.com");
+        register.setPassword("secret123");
+
+        PendingRegistration pending = new PendingRegistration();
+        pending.setEmail("alice@example.com");
+        pending.setUsername("alice");
+        pending.setLastSentAt(LocalDateTime.now());
+
+        when(users.existsByEmail("alice@example.com")).thenReturn(false);
+        when(users.existsByUsername("alice")).thenReturn(false);
+        when(pendingUsers.findByEmail("alice@example.com")).thenReturn(Optional.of(pending));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> authService.register(register));
+        assertTrue(ex.getMessage().contains("60 seconds"));
+        verify(mailSender, never()).send(any(SimpleMailMessage.class));
+        verify(pendingUsers, never()).save(any(PendingRegistration.class));
+    }
+
+    @Test
     void verifyOtpRejectsExpiredOtp() {
         PendingRegistration pending = new PendingRegistration();
         pending.setEmail("carol@example.com");

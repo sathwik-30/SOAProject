@@ -23,7 +23,10 @@ public class JwtAuthenticationFilter implements GlobalFilter {
         String path = exchange.getRequest().getURI().getPath();
         HttpMethod method = exchange.getRequest().getMethod();
 
-        if (path.startsWith("/auth/register")
+        if (HttpMethod.OPTIONS.equals(method)
+                || path.startsWith("/auth/register")
+                || path.startsWith("/auth/verify-otp")
+                || path.startsWith("/auth/resend-otp")
                 || path.startsWith("/auth/login")
                 || path.startsWith("/actuator/")) {
             return chain.filter(exchange);

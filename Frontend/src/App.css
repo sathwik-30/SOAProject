@@ -110,6 +110,7 @@ input::placeholder { color: #9aa5b5; opacity: 1; }
 .header-status { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border: 1px solid #dcefe6; border-radius: 30px; color: #16845e; background: #f2fbf6; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .online-dot { width: 7px; height: 7px; border-radius: 50%; background: #21b47c; box-shadow: 0 0 0 4px rgba(33,180,124,.12); }
 .error-box { margin: 0 0 18px; padding: 12px 15px; border: 1px solid #f5c9ce; border-radius: 12px; color: #a83242; background: #fff4f5; font-size: 13px; }
+.info-box { margin: 0 0 18px; padding: 12px 15px; border: 1px solid #bfe6d5; border-radius: 12px; color: #166b4d; background: #effbf5; font-size: 13px; }
 
 /* Summary */
 .summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-bottom: 25px; }

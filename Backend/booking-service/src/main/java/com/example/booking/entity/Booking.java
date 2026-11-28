@@ -16,7 +16,6 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank(message = "Username is required")
     private String username;
 
     @NotNull(message = "Parking slot ID is required")

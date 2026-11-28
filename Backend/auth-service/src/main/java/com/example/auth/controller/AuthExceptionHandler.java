@@ -48,8 +48,23 @@ public class AuthExceptionHandler {
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, String>> handleExpectedError(RuntimeException ex) {
+        String message = safeMessage(ex.getMessage(), "Request could not be completed.");
+        if ("Invalid username or password".equals(message)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", message));
+        }
+        if (message.startsWith("Email verification is required")) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", message));
+        }
+        if (message.contains("already exists")
+                || message.contains("already registered")
+                || message.contains("already used")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", message));
+        }
         return ResponseEntity.badRequest()
-                .body(Map.of("message", safeMessage(ex.getMessage(), "Request could not be completed.")));
+                .body(Map.of("message", message));
     }
 
     private String safeMessage(String message, String fallback) {

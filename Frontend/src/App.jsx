@@ -55,6 +55,16 @@ function getLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
+async function parseResponseJson(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: text };
+  }
+}
+
 // =====================================================
 // APP
 // =====================================================
@@ -116,6 +126,9 @@ function App() {
   const [error, setError] =
     useState("");
 
+  const [infoMessage, setInfoMessage] =
+    useState("");
+
   // ===================================================
   // PARKING
   // ===================================================
@@ -139,9 +152,6 @@ function App() {
   const [bookingSlot, setBookingSlot] =
     useState(null);
 
-  const [latestBooking, setLatestBooking] =
-    useState(null);
-
   const [bookings, setBookings] =
     useState([]);
 
@@ -158,20 +168,6 @@ function App() {
   // USER bills
   const [myBills, setMyBills] =
     useState([]);
-
-  // ===================================================
-  // INITIAL LOAD
-  // ===================================================
-
-  useEffect(() => {
-    if (token) {
-      loadParkingSlots(token);
-
-      if (role === "ADMIN") {
-        loadAdminData(token);
-      }
-    }
-  }, [token, role]);
 
   // ===================================================
   // COMMON API REQUEST
@@ -225,8 +221,10 @@ function App() {
     e.preventDefault();
 
     setError("");
+    setInfoMessage("");
 
     try {
+      const trimmedUsername = loginUsername.trim();
       const response = await fetch(
         `${API_BASE}/auth/login`,
         {
@@ -236,7 +234,7 @@ function App() {
               "application/json",
           },
           body: JSON.stringify({
-            username: loginUsername,
+            username: trimmedUsername,
             password: loginPassword,
           }),
         }
@@ -256,6 +254,8 @@ function App() {
         return;
       }
 
+      const payload = decodeJwt(data);
+      const resolvedUsername = payload.sub || trimmedUsername;
       const userRole =
         getRoleFromToken(data);
 
@@ -266,7 +266,7 @@ function App() {
 
       localStorage.setItem(
         "username",
-        loginUsername
+        resolvedUsername
       );
 
       localStorage.setItem(
@@ -275,7 +275,7 @@ function App() {
       );
 
       setToken(data);
-      setUsername(loginUsername);
+      setUsername(resolvedUsername);
       setRole(userRole);
 
       setLoginPassword("");
@@ -300,6 +300,7 @@ function App() {
     e.preventDefault();
     if (authSubmitting) return;
     setError("");
+    setInfoMessage("");
     setAuthSubmitting(true);
     try {
       const response = await fetch(`${API_BASE}/auth/register`, {
@@ -311,13 +312,7 @@ function App() {
           password: registerPassword
         })
       });
-      const responseText = await response.text();
-      let data = {};
-      try {
-        data = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        data = { message: responseText };
-      }
+      const data = await parseResponseJson(response);
 
       if (!response.ok) {
         const serverMessage = data.message || data.error || data.detail;
@@ -331,7 +326,10 @@ function App() {
       setOtpCode("");
       setOtpSent(true);
       // Registration remains pending until /auth/verify-otp succeeds.
-      setError("OTP request accepted. Your account is NOT created until you verify the code. Check your inbox and spam folder.");
+      setInfoMessage(
+        data.message ||
+        "OTP request accepted. Your account is NOT created until you verify the code. Check your inbox and spam folder."
+      );
     } catch (err) {
       console.error("Registration request failed:", err);
       setError("Cannot connect to API Gateway. Make sure the gateway and Auth Service are running.");
@@ -344,6 +342,7 @@ function App() {
     e.preventDefault();
     if (authSubmitting) return;
     setError("");
+    setInfoMessage("");
     setAuthSubmitting(true);
     try {
       const response = await fetch(`${API_BASE}/auth/verify-otp`, {
@@ -351,13 +350,13 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: registerEmail.trim(), otp: otpCode })
       });
-      const data = await response.json().catch(() => ({}));
+      const data = await parseResponseJson(response);
       if (!response.ok) {
         setError(data.message || data.error || `OTP verification failed (HTTP ${response.status}).`);
         return;
       }
-      alert(data.message || "Email verified. You can now log in.");
-      setLoginUsername(registerUsername);
+      setInfoMessage(data.message || "Email verified. You can now log in.");
+      setLoginUsername(registerUsername.trim());
       setRegisterUsername("");
       setRegisterEmail("");
       setRegisterPassword("");
@@ -374,11 +373,19 @@ function App() {
 
   const handleResendOtp = async () => {
     setError("");
+    setInfoMessage("");
     try {
-      const response = await fetch(`${API_BASE}/auth/resend-otp?email=${encodeURIComponent(registerEmail)}`, { method: "POST" });
-      const data = await response.json().catch(() => ({}));
-      setError(response.ok ? (data.message || "OTP resent. Check your email.") : (data.message || data.error || "Unable to resend OTP."));
-    } catch (err) { setError("Cannot connect to Auth Service."); }
+      const response = await fetch(`${API_BASE}/auth/resend-otp?email=${encodeURIComponent(registerEmail.trim())}`, { method: "POST" });
+      const data = await parseResponseJson(response);
+      if (response.ok) {
+        setInfoMessage(data.message || "OTP resent. Check your email.");
+      } else {
+        setError(data.message || data.error || "Unable to resend OTP.");
+      }
+    } catch (err) {
+      console.error("Resend OTP failed:", err);
+      setError("Cannot connect to Auth Service.");
+    }
   };
 
   // PARKING - GET ALL
@@ -462,7 +469,7 @@ function App() {
         );
 
       const data =
-        await response.json();
+        await parseResponseJson(response);
 
       if (!response.ok) {
         alert(
@@ -472,8 +479,6 @@ function App() {
         );
         return;
       }
-
-      setLatestBooking(data);
 
       alert(
         "Booking successful!\n\n" +
@@ -600,7 +605,7 @@ function App() {
         );
 
       const data =
-        await response.json();
+        await parseResponseJson(response);
 
       if (!response.ok) {
         setError(
@@ -692,10 +697,15 @@ function App() {
   const loadMyBookings = async () => {
     try {
       const response = await apiRequest("/bookings/my", { method: "GET" });
-      if (!response.ok) throw new Error("Unable to load bookings");
+      if (!response.ok) {
+        const data = await parseResponseJson(response);
+        throw new Error(data.message || "Unable to load bookings");
+      }
       setMyBookings(await response.json());
     } catch (error) {
-      setError(error.message || "Unable to load your bookings.");
+      if (error.message !== "Session expired") {
+        setError(error.message || "Unable to load your bookings.");
+      }
     }
   };
 
@@ -703,7 +713,7 @@ function App() {
     setError("");
     try {
       const response = await apiRequest(`/bookings/${bookingId}/${action}`, { method: "POST" });
-      const data = await response.json();
+      const data = await parseResponseJson(response);
       if (!response.ok) throw new Error(data.message || `Unable to ${action}`);
       alert(action === "check-in" ? "Check-in successful!" : "Checkout successful. Parking slot is now available.");
       await loadMyBookings();
@@ -711,7 +721,9 @@ function App() {
       if (action === "check-out") await loadMyBills();
       if (role === "ADMIN") await loadAdminData(token);
     } catch (error) {
-      setError(error.message || `Unable to ${action}.`);
+      if (error.message !== "Session expired") {
+        setError(error.message || `Unable to ${action}.`);
+      }
     }
   };
 
@@ -720,13 +732,32 @@ function App() {
     setError("");
     try {
       const response = await apiRequest(`/bookings/${bookingId}/admin-release`, { method: "POST" });
-      const data = await response.json();
+      const data = await parseResponseJson(response);
       if (!response.ok) throw new Error(data.message || "Unable to release slot");
       alert("Booking closed and parking slot released.");
       await loadAdminData(token);
       await loadParkingSlots(token);
     } catch (error) {
-      setError(error.message || "Unable to release parking slot.");
+      if (error.message !== "Session expired") {
+        setError(error.message || "Unable to release parking slot.");
+      }
+    }
+  };
+
+  const adminMarkBillPaid = async (billId) => {
+    setError("");
+    try {
+      const response = await apiRequest(`/billing/${billId}/payment-status`, {
+        method: "PATCH",
+        body: JSON.stringify({ paymentStatus: "PAID" }),
+      });
+      const data = await parseResponseJson(response);
+      if (!response.ok) throw new Error(data.message || "Unable to update payment status");
+      await loadAdminData(token);
+    } catch (error) {
+      if (error.message !== "Session expired") {
+        setError(error.message || "Unable to update payment status.");
+      }
     }
   };
 
@@ -806,14 +837,30 @@ function App() {
     setBills([]);
     setMyBills([]);
 
-    setLatestBooking(null);
-
     setLoginUsername("");
     setLoginPassword("");
 
     setActiveTab("parking");
     setError("");
+    setInfoMessage("");
   };
+
+  // ===================================================
+  // INITIAL LOAD
+  // ===================================================
+
+  useEffect(() => {
+    if (token) {
+      loadParkingSlots(token);
+
+      if (role === "ADMIN") {
+        loadAdminData(token);
+      } else {
+        loadMyBookings();
+        loadMyBills();
+      }
+    }
+  }, [token, role]);
 
   // ===================================================
   // LOGIN / REGISTER PAGE
@@ -842,10 +889,11 @@ function App() {
                   onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required />
                 <button className="primary-btn" type="submit">Login</button>
               </form>
+              {infoMessage && <div className="info-box">{infoMessage}</div>}
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">New user?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(true); setOtpSent(false); setError("");
+                  setRegisterMode(true); setOtpSent(false); setError(""); setInfoMessage("");
                 }}>Register here</button>
               </p>
             </>
@@ -886,10 +934,11 @@ function App() {
                   </form>
                 </>
               )}
+              {infoMessage && <div className="info-box">{infoMessage}</div>}
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">Already have an account?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError("");
+                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError(""); setInfoMessage("");
                 }}>Login</button>
               </p>
             </>
@@ -1638,6 +1687,10 @@ function App() {
                           <th>
                             Payment
                           </th>
+
+                          <th>
+                            Action
+                          </th>
                         </tr>
                       </thead>
 
@@ -1674,11 +1727,29 @@ function App() {
                               </td>
 
                               <td>
-                                <span className="pending-status">
+                                <span
+                                  className={
+                                    bill.paymentStatus === "PAID"
+                                      ? "table-status"
+                                      : "pending-status"
+                                  }
+                                >
                                   {
                                     bill.paymentStatus
                                   }
                                 </span>
+                              </td>
+
+                              <td>
+                                {bill.paymentStatus === "PENDING" && (
+                                  <button
+                                    type="button"
+                                    className="secondary-btn"
+                                    onClick={() => adminMarkBillPaid(bill.id)}
+                                  >
+                                    Mark Paid
+                                  </button>
+                                )}
                               </td>
 
                             </tr>
@@ -1822,7 +1893,13 @@ function App() {
                                 Payment Status
                               </span>
 
-                              <strong className="pending-text">
+                              <strong
+                                className={
+                                  bill.paymentStatus === "PAID"
+                                    ? "table-status"
+                                    : "pending-text"
+                                }
+                              >
                                 {
                                   bill.paymentStatus
                                 }

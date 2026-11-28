@@ -37,6 +37,23 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.getBookingById(id));
     }
 
+    @PostMapping("/{id}/check-in")
+    public ResponseEntity<Booking> checkIn(@PathVariable Long id,
+            @RequestHeader("X-Username") String username) {
+        return ResponseEntity.ok(bookingService.checkIn(id, username));
+    }
+
+    @PostMapping("/{id}/check-out")
+    public ResponseEntity<Booking> checkOut(@PathVariable Long id,
+            @RequestHeader("X-Username") String username) {
+        return ResponseEntity.ok(bookingService.checkOut(id, username));
+    }
+
+    @PostMapping("/{id}/admin-release")
+    public ResponseEntity<Booking> adminRelease(@PathVariable Long id) {
+        return ResponseEntity.ok(bookingService.adminRelease(id));
+    }
+
     @PatchMapping("/{id}/status")
     public ResponseEntity<Booking> updateStatus(@PathVariable Long id,
             @RequestBody Map<String, String> request) {

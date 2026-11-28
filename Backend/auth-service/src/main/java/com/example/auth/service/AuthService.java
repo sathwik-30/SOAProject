@@ -57,7 +57,7 @@ public class AuthService {
         sendOtp(p); pendingUsers.save(p); return "A new OTP has been sent.";
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = RuntimeException.class)
     public String verifyOtp(VerifyOtpRequest request) {
         String email=request.getEmail().trim().toLowerCase();
         PendingRegistration p=pendingUsers.findByEmail(email)

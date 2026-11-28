@@ -140,12 +140,6 @@ function App() {
   const [bills, setBills] =
     useState([]);
 
-  const [billBookingId, setBillBookingId] =
-    useState("");
-
-  const [billAmount, setBillAmount] =
-    useState("1000");
-
   // USER bills
   const [myBills, setMyBills] =
     useState([]);
@@ -405,6 +399,10 @@ function App() {
   const handleBooking = async (
     slotId
   ) => {
+    if (role !== "USER") {
+      setError("Only user accounts can book parking slots.");
+      return;
+    }
     setBookingSlot(slotId);
     setError("");
 
@@ -644,110 +642,6 @@ function App() {
       }
     } finally {
       setDeletingSlotId(null);
-    }
-  };
-
-  // ===================================================
-  // ADMIN - CREATE BILL
-  // ===================================================
-
-  const handleCreateBill = async (
-    e
-  ) => {
-    e.preventDefault();
-
-    if (!billBookingId) {
-      setError(
-        "Please select a booking."
-      );
-      return;
-    }
-
-    const selectedBooking =
-      bookings.find(
-        (booking) =>
-          booking.id ===
-          Number(billBookingId)
-      );
-
-    if (!selectedBooking) {
-      setError(
-        "Booking not found."
-      );
-      return;
-    }
-
-    if (
-      Number(billAmount) <= 0
-    ) {
-      setError(
-        "Amount must be greater than 0."
-      );
-      return;
-    }
-
-    setError("");
-
-    try {
-      const response =
-        await apiRequest(
-          "/billing",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              bookingId:
-                Number(
-                  billBookingId
-                ),
-              username:
-                selectedBooking.username,
-              amount:
-                Number(
-                  billAmount
-                ),
-            }),
-          }
-        );
-
-      const data =
-        await response.json();
-
-      if (!response.ok) {
-        setError(
-          data.message ||
-            "Unable to create bill."
-        );
-        return;
-      }
-
-      alert(
-        "Bill created successfully!\n\n" +
-        `Bill ID: ${data.id}\n` +
-        `Booking ID: ${data.bookingId}\n` +
-        `Username: ${data.username}\n` +
-        `Amount: ₹${data.amount}\n` +
-        `Payment: ${data.paymentStatus}`
-      );
-
-      setBillBookingId("");
-
-      await loadAdminData(
-        token
-      );
-    } catch (error) {
-      console.error(
-        "Billing error:",
-        error
-      );
-
-      if (
-        error.message !==
-        "Session expired"
-      ) {
-        setError(
-          "Unable to create bill."
-        );
-      }
     }
   };
 
@@ -1518,29 +1412,19 @@ function App() {
                       }
                     </div>
 
-                    {slot.available ? (
+                    {role === "USER" && (slot.available ? (
                       <button
                         className="book-btn"
-                        onClick={() =>
-                          handleBooking(
-                            slot.id
-                          )
-                        }
-                        disabled={
-                          bookingSlot ===
-                          slot.id
-                        }
+                        onClick={() => handleBooking(slot.id)}
+                        disabled={bookingSlot === slot.id}
                       >
-                        {bookingSlot ===
-                        slot.id
-                          ? "Booking..."
-                          : "Book Slot"}
+                        {bookingSlot === slot.id ? "Booking..." : "Book Slot"}
                       </button>
-                    ) : (
+                    ) : role === "USER" ? (
                       <div className="occupied-text">
                         Currently unavailable
                       </div>
-                    )}
+                    ) : null)}
 
                     {role === "ADMIN" && (
                       <button
@@ -1763,114 +1647,19 @@ function App() {
 
             {role === "ADMIN" && (
               <>
-                {/* CREATE BILL */}
-
                 <div className="panel">
-
                   <div className="panel-title">
-
                     <div>
-                      <h3>
-                        Create Bill
-                      </h3>
-
-                      <p>
-                        Billing Service
-                      </p>
+                      <h3>Parking Fee Rules</h3>
+                      <p>Charges are calculated automatically when a user checks out</p>
                     </div>
-
                   </div>
-
-                  <form
-                    className="billing-form"
-                    onSubmit={
-                      handleCreateBill
-                    }
-                  >
-
-                    <div>
-
-                      <label>
-                        Booking
-                      </label>
-
-                      <select
-                        value={
-                          billBookingId
-                        }
-                        onChange={(e) =>
-                          setBillBookingId(
-                            e.target.value
-                          )
-                        }
-                        required
-                      >
-
-                        <option value="">
-                          Select booking
-                        </option>
-
-                        {bookings.map(
-                          (booking) => (
-                            <option
-                              key={
-                                booking.id
-                              }
-                              value={
-                                booking.id
-                              }
-                            >
-                              Booking #
-                              {
-                                booking.id
-                              }
-                              {" - "}
-                              {
-                                booking.username
-                              }
-                              {" - Slot "}
-                              {
-                                booking.parkingSlotId
-                              }
-                            </option>
-                          )
-                        )}
-
-                      </select>
-
-                    </div>
-
-                    <div>
-
-                      <label>
-                        Amount
-                      </label>
-
-                      <input
-                        type="number"
-                        min="1"
-                        value={
-                          billAmount
-                        }
-                        onChange={(e) =>
-                          setBillAmount(
-                            e.target.value
-                          )
-                        }
-                        required
-                      />
-
-                    </div>
-
-                    <button
-                      className="primary-btn"
-                      type="submit"
-                    >
-                      Create Bill
-                    </button>
-
-                  </form>
-
+                  <div className="bill-details">
+                    <div><span>First 1 hour</span><strong>FREE</strong></div>
+                    <div><span>After 1 hour</span><strong>₹100 per hour</strong></div>
+                    <div><span>1.5 hours</span><strong>₹150</strong></div>
+                    <div><span>2 hours</span><strong>₹200</strong></div>
+                  </div>
                 </div>
 
                 {/* ALL BILLS */}
@@ -2006,7 +1795,7 @@ function App() {
                     </h3>
 
                     <p>
-                      Billing details for your bookings
+                      Your final parking fee is calculated automatically at checkout
                     </p>
                   </div>
 
@@ -2019,6 +1808,13 @@ function App() {
                     ↻ Refresh
                   </button>
 
+                </div>
+
+                <div className="bill-details">
+                  <div><span>First 1 hour</span><strong>FREE</strong></div>
+                  <div><span>After 1 hour</span><strong>₹100 per hour</strong></div>
+                  <div><span>1.5 hours</span><strong>₹150</strong></div>
+                  <div><span>2 hours</span><strong>₹200</strong></div>
                 </div>
 
                 {myBills.length === 0 ? (

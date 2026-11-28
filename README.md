@@ -18,23 +18,37 @@ ParkGrid is a Spring Boot microservices application with a React + Vite frontend
 ## Local setup (without Docker)
 
 1. Install Java 17, Maven, Node.js and PostgreSQL.
-2. Create the PostgreSQL database used by the auth service (default: `parkgrid_auth`).
-3. Check each backend service's `application.properties` for its database URL, username and password. The defaults are for local development only.
-4. Configure the environment variables listed below before starting the Auth Service.
+2. Create the PostgreSQL databases required by the services.
+3. Configure each service's database URL, username and password using environment variables.
+4. Set the environment variables below before starting the Auth Service and API Gateway.
 
-### Environment variables
+### Required environment variables
 
-Set these in your local environment (do not commit real values):
+Set these in your local environment. Do not commit real values.
 
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`: PostgreSQL connection.
 - `EUREKA_URL`: Eureka URL (default `http://localhost:8761/eureka/`).
-- `JWT_SECRET`: same strong secret in Auth Service and API Gateway (at least 32 bytes).
-- `JWT_EXPIRATION`: token lifetime in milliseconds.
+- `JWT_SECRET`: one strong random secret of at least 32 bytes, shared by Auth Service and API Gateway.
+- `JWT_EXPIRATION`: token lifetime in milliseconds (default: `3600000`).
 - `MAIL_USERNAME`: Gmail address used to send registration OTPs.
 - `MAIL_PASSWORD`: Gmail App Password (not your normal Gmail password).
 
+Generate a strong JWT secret, for example with Python:
 
-Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The repository's `.env.example` files contain placeholders only.
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Example PowerShell setup (replace the placeholders with your own values):
+
+```powershell
+$env:JWT_SECRET = "paste-a-new-random-secret-of-at-least-32-bytes"
+$env:JWT_EXPIRATION = "3600000"
+$env:MAIL_USERNAME = "your-sender@gmail.com"
+$env:MAIL_PASSWORD = "your-16-character-gmail-app-password"
+```
+
+Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The `.env.example` file contains placeholders only. Spring Boot does not automatically load a plain `.env` file; export the variables in your shell or configure them in your deployment platform.
 
 ## Start backend services
 
@@ -44,7 +58,7 @@ Open separate terminals. Start Eureka first, then Auth, Parking, Billing, Bookin
 mvn spring-boot:run
 ```
 
-Service directories are under `Backend/`: `Eurekaserver2`, `auth-service`, `parking-service`, `booking-service`, `billing-service` and `api-gateway1`.
+Service directories are under `Backend/`: `Eurekaserver2`, `auth-service`, `parking-service`, `booking-service` and `billing-service`, and `api-gateway1`.
 
 ## Start frontend
 
@@ -59,13 +73,13 @@ Open the Vite URL printed in the terminal (normally `http://localhost:5173`).
 ## Registration and login flow
 
 1. The user enters a username, email address and password on the registration screen.
-2. The Auth Service sends a six-digit OTP to the supplied email address.
-3. The registration details and a hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
+2. The Auth Service generates a six-digit OTP and sends it to the supplied email address.
+3. The registration details and a BCrypt-hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
 4. The user enters the OTP. The Auth Service checks the code and its expiry.
 5. Only after successful OTP verification is the user inserted into `users` with `emailVerified=true`, and the pending registration is deleted.
-6. Login uses username and password only. No OTP is requested during login.
+6. Login uses username and password only. **Login OTP is intentionally not enabled.**
 
-OTP validity is five minutes, incorrect attempts are limited, and resend requests have a cooldown. Email delivery requires valid Gmail SMTP environment variables.
+Registration OTP validity is five minutes. Verification is limited to five incorrect attempts, and resend requests have a 60-second cooldown. Email delivery requires valid Gmail SMTP environment variables. Public registration always creates a `USER`; it cannot assign the `ADMIN` role.
 
 ## API examples
 
@@ -84,8 +98,6 @@ All calls go through `http://localhost:8080`. Add `Authorization: Bearer <JWT>` 
 | GET | `/bookings` | ADMIN | View all bookings |
 | GET | `/billing/my` | USER | View own bills |
 | GET | `/billing` | ADMIN | View all bills |
-
-Public registration creates USER accounts only. Never accept an ADMIN role from public registration.
 
 ## Booking lifecycle
 
@@ -119,5 +131,5 @@ GitHub Actions runs the frontend build and Maven verification for the backend se
 - Use versioned database migrations (Flyway or Liquibase) instead of relying on Hibernate `ddl-auto=update`.
 - Use separate database ownership and least-privilege DB accounts for each service.
 - Protect service ports and route external traffic through the API Gateway.
-- Use a strong JWT secret and restrict CORS to the deployed frontend origin.
-- Add integration tests for OTP delivery, gateway authentication, role permissions, booking workflows and billing.
+- Restrict CORS to the deployed frontend origin.
+- Add integration tests for SMTP delivery, OTP expiry/attempt limits, gateway authentication, role permissions, booking workflows and billing.

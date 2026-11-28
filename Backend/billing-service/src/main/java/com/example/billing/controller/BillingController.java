@@ -20,6 +20,13 @@ public class BillingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(billingService.createBill(bill));
     }
 
+    // Called directly by Booking-Service, not exposed through the API Gateway.
+    @PutMapping("/internal/bookings/{bookingId}/amount")
+    public ResponseEntity<Bill> updateBillAmount(@PathVariable Long bookingId,
+            @RequestParam double amount) {
+        return ResponseEntity.ok(billingService.updateBillAmount(bookingId, amount));
+    }
+
     @GetMapping
     public ResponseEntity<List<Bill>> getAllBills() {
         return ResponseEntity.ok(billingService.getAllBills());

@@ -37,8 +37,8 @@ public class AuthService {
     public String register(RegisterRequest request) {
         String username=request.getUsername().trim();
         String email=request.getEmail().trim().toLowerCase();
-        if (users.existsByUsername(username))
-            throw new RuntimeException("Username already exists");
+        if (users.existsByUsername(username) || pendingUsers.existsByUsername(username))
+            throw new RuntimeException("Username already exists. Please choose another username.");
         if (users.existsByEmail(email) || pendingUsers.existsByEmail(email))
             throw new RuntimeException("Email already registered");
         PendingRegistration p=pendingUsers.findByEmail(email).orElseGet(PendingRegistration::new);

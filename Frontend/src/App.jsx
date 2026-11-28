@@ -102,6 +102,7 @@ function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   // ===================================================
   // GENERAL
   // ===================================================
@@ -292,32 +293,66 @@ function App() {
   // ===================================================
 
   const handleRegister = async (e) => {
-    e.preventDefault(); setError("");
+    e.preventDefault();
+    if (authSubmitting) return;
+    setError("");
+    setAuthSubmitting(true);
     try {
       const response = await fetch(`${API_BASE}/auth/register`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: registerUsername, email: registerEmail, password: registerPassword })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: registerUsername.trim(),
+          email: registerEmail.trim(),
+          password: registerPassword
+        })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.message || "Registration failed."); return; }
-      setOtpSent(true); setOtpCode(""); setError(data.message || "OTP sent. Check your email.");
-    } catch (err) { setError("Cannot connect to Auth Service."); }
+      if (!response.ok) {
+        setError(data.message || data.error || `Registration failed (HTTP ${response.status}).`);
+        return;
+      }
+      setOtpCode("");
+      setOtpSent(true);
+      setError(data.message || "OTP sent. Check your email.");
+    } catch (err) {
+      console.error("Registration request failed:", err);
+      setError("Cannot connect to API Gateway. Make sure the gateway and Auth Service are running.");
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const handleVerifyOtp = async (e) => {
-    e.preventDefault(); setError("");
+    e.preventDefault();
+    if (authSubmitting) return;
+    setError("");
+    setAuthSubmitting(true);
     try {
       const response = await fetch(`${API_BASE}/auth/verify-otp`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: registerEmail, otp: otpCode })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: registerEmail.trim(), otp: otpCode })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.message || "OTP verification failed."); return; }
+      if (!response.ok) {
+        setError(data.message || data.error || `OTP verification failed (HTTP ${response.status}).`);
+        return;
+      }
       alert(data.message || "Email verified. You can now log in.");
       setLoginUsername(registerUsername);
-      setRegisterUsername(""); setRegisterEmail(""); setRegisterPassword("");
-      setOtpCode(""); setOtpSent(false); setRegisterMode(false);
-    } catch (err) { setError("Cannot connect to Auth Service."); }
+      setRegisterUsername("");
+      setRegisterEmail("");
+      setRegisterPassword("");
+      setOtpCode("");
+      setOtpSent(false);
+      setRegisterMode(false);
+    } catch (err) {
+      console.error("OTP verification failed:", err);
+      setError("Cannot connect to API Gateway. Please check that the services are running.");
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
   const handleResendOtp = async () => {
@@ -325,7 +360,7 @@ function App() {
     try {
       const response = await fetch(`${API_BASE}/auth/resend-otp?email=${encodeURIComponent(registerEmail)}`, { method: "POST" });
       const data = await response.json().catch(() => ({}));
-      setError(data.message || (response.ok ? "OTP resent." : "Unable to resend OTP."));
+      setError(response.ok ? (data.message || "OTP resent. Check your email.") : (data.message || data.error || "Unable to resend OTP."));
     } catch (err) { setError("Cannot connect to Auth Service."); }
   };
 
@@ -793,7 +828,7 @@ function App() {
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">New user?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(true); setOtpSent(false); setError(""); setCaptchaToken("");
+                  setRegisterMode(true); setOtpSent(false); setError("");
                 }}>Register here</button>
               </p>
             </>
@@ -816,8 +851,8 @@ function App() {
                   <input type="password" placeholder="Choose password (minimum 8 characters)" value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)} minLength={8}
                     autoComplete="new-password" required />
-                  <button className="primary-btn" type="submit">
-                    Send Verification OTP
+                  <button className="primary-btn" type="submit" disabled={authSubmitting}>
+                    {authSubmitting ? "Sending OTP..." : "Send Verification OTP"}
                   </button>
                 </form>
               ) : (
@@ -829,8 +864,8 @@ function App() {
                       placeholder="Enter 6-digit OTP" value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       pattern="[0-9]{6}" maxLength={6} required />
-                    <button className="primary-btn" type="submit">Verify Email & Create Account</button>
-                    <button className="secondary-btn" type="button" onClick={handleResendOtp}>Resend OTP</button>
+                    <button className="primary-btn" type="submit" disabled={authSubmitting || otpCode.length !== 6}>{authSubmitting ? "Verifying..." : "Verify Email & Create Account"}</button>
+                    <button className="secondary-btn" type="button" onClick={handleResendOtp} disabled={authSubmitting}>Resend OTP</button>
                   </form>
                 </>
               )}

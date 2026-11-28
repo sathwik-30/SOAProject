@@ -32,15 +32,7 @@ Set these in your local environment (do not commit real values):
 - `JWT_EXPIRATION`: token lifetime in milliseconds.
 - `MAIL_USERNAME`: Gmail address used to send registration OTPs.
 - `MAIL_PASSWORD`: Gmail App Password (not your normal Gmail password).
-- `RECAPTCHA_SECRET_KEY`: Google reCAPTCHA v2 secret key.
 
-Create a local `Frontend/.env` file containing:
-
-```env
-VITE_RECAPTCHA_SITE_KEY=your-google-recaptcha-v2-site-key
-```
-
-Add `localhost` to the allowed domains when creating the reCAPTCHA v2 checkbox keys. Restart the Vite development server after changing `Frontend/.env`.
 
 Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The repository's `.env.example` files contain placeholders only.
 
@@ -67,14 +59,13 @@ Open the Vite URL printed in the terminal (normally `http://localhost:5173`).
 ## Registration and login flow
 
 1. The user enters a username, email address and password on the registration screen.
-2. The frontend obtains a Google reCAPTCHA v2 checkbox token.
-3. The Auth Service validates the CAPTCHA and sends a six-digit OTP to the supplied email address.
-4. The registration details and a hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
-5. The user enters the OTP. The Auth Service checks the code and its expiry.
-6. Only after successful OTP verification is the user inserted into `users` with `emailVerified=true`, and the pending registration is deleted.
-7. Login uses username and password only. No OTP is requested during login.
+2. The Auth Service sends a six-digit OTP to the supplied email address.
+3. The registration details and a hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
+4. The user enters the OTP. The Auth Service checks the code and its expiry.
+5. Only after successful OTP verification is the user inserted into `users` with `emailVerified=true`, and the pending registration is deleted.
+6. Login uses username and password only. No OTP is requested during login.
 
-OTP validity is five minutes, incorrect attempts are limited, and resend requests have a cooldown. Email delivery requires valid Gmail SMTP environment variables and CAPTCHA requires both the frontend site key and backend secret key.
+OTP validity is five minutes, incorrect attempts are limited, and resend requests have a cooldown. Email delivery requires valid Gmail SMTP environment variables.
 
 ## API examples
 
@@ -129,4 +120,4 @@ GitHub Actions runs the frontend build and Maven verification for the backend se
 - Use separate database ownership and least-privilege DB accounts for each service.
 - Protect service ports and route external traffic through the API Gateway.
 - Use a strong JWT secret and restrict CORS to the deployed frontend origin.
-- Add integration tests for OTP delivery, CAPTCHA validation, gateway authentication, role permissions, booking workflows and billing.
+- Add integration tests for OTP delivery, gateway authentication, role permissions, booking workflows and billing.

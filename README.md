@@ -12,7 +12,7 @@ ParkGrid is a Spring Boot microservices application with a React + Vite frontend
 | Auth Service | 8081 | Registration, email OTP verification, login and JWT |
 | Parking Service | 8082 | Parking slot management |
 | Booking Service | 8083 | Booking lifecycle |
-| Billing Service | 8084 | Parking fee and bill management |
+| Billing Service | 8085 | Parking fee and bill management |
 | PostgreSQL | 5432 | Persistent data |
 
 ## Local setup (without Docker)
@@ -24,7 +24,7 @@ ParkGrid is a Spring Boot microservices application with a React + Vite frontend
 
 ### Environment variables
 
-Set these in your local environment (do not commit real values):
+Set these in your local environment (do not commit real values). The frontend reads `VITE_API_BASE_URL`; the gateway reads `CORS_ALLOWED_ORIGINS`.
 
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`: PostgreSQL connection.
 - `EUREKA_URL`: Eureka URL (default `http://localhost:8761/eureka/`).
@@ -34,7 +34,7 @@ Set these in your local environment (do not commit real values):
 - `MAIL_PASSWORD`: Gmail App Password (not your normal Gmail password).
 
 
-Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The repository's `.env.example` files contain placeholders only.
+Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The root `.env.example` contains placeholders only. Spring Boot does not automatically load a root `.env` file; export variables or configure them in your IDE/container environment.
 
 ## Start backend services
 

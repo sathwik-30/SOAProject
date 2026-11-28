@@ -1,15 +1,20 @@
--- ParkGrid billing repair for legacy fixed/default amounts.
--- Run this once against parkgrid_auth in pgAdmin after backing up the database.
+-- ParkGrid billing database correction.
+-- Run once in pgAdmin against parkgrid_auth after taking a database backup.
 --
--- Policy:
+-- Fee policy:
 --   * Up to and including 60 minutes: ₹0.
---   * More than 60 minutes: ₹100/hour for the entire stay, prorated by minute.
+--   * More than 60 minutes: ₹100/hour for the ENTIRE stay, prorated by minute.
 --
--- Only PENDING bills are changed. PAID/FAILED/REFUNDED bills are preserved.
--- Existing bill rows are retained; this does not delete payment history.
--- Bookings without a completed parking duration are reset to ₹0.
+-- 1) Replace any old database default (including 1000) with 0.
+-- 2) Recalculate all PENDING bills from the booking's recorded timestamps.
+-- 3) BOOKED/ACTIVE bookings remain at 0 until checkout records check_out_time.
+-- 4) PAID/FAILED/REFUNDED bills are not changed; no bill rows are deleted.
 
 BEGIN;
+
+-- Remove the old fixed amount default at database level.
+ALTER TABLE bill
+    ALTER COLUMN amount SET DEFAULT 0.00;
 
 WITH recalculated AS (
     SELECT
@@ -40,7 +45,7 @@ RETURNING b.id AS bill_id, b.booking_id, b.username, b.amount, b.payment_status;
 
 COMMIT;
 
--- Verify the updated amounts:
+-- Verify bill amounts and booking timestamps.
 SELECT
     b.id AS bill_id,
     b.booking_id,

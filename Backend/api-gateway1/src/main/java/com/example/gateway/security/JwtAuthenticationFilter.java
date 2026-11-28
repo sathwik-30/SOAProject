@@ -45,8 +45,8 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                 return unauthorized(exchange);
             }
 
-            role = role.toUpperCase();
-            if (!isAllowed(path, method, role)) {
+            final String authenticatedRole = role.toUpperCase();
+            if (!isAllowed(path, method, authenticatedRole)) {
                 return forbidden(exchange);
             }
 
@@ -57,7 +57,7 @@ public class JwtAuthenticationFilter implements GlobalFilter {
                         headers.remove("X-Username");
                         headers.add("X-Username", authenticatedUsername);
                         headers.remove("X-Role");
-                        headers.add("X-Role", role);
+                        headers.add("X-Role", authenticatedRole);
                     }))
                     .build();
 

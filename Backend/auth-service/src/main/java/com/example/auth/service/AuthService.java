@@ -24,20 +24,24 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtService jwtService;
     private final JavaMailSender mailSender;
+    private final CaptchaVerificationService captchaVerifier;
     private final SecureRandom random = new SecureRandom();
     @Value("${spring.mail.username:}") private String sender;
 
     public AuthService(UserRepository users, PendingRegistrationRepository pendingUsers,
-            PasswordEncoder encoder, JwtService jwtService, JavaMailSender mailSender) {
+            PasswordEncoder encoder, JwtService jwtService, JavaMailSender mailSender,
+            CaptchaVerificationService captchaVerifier) {
         this.users=users; this.pendingUsers=pendingUsers; this.encoder=encoder;
         this.jwtService=jwtService; this.mailSender=mailSender;
+        this.captchaVerifier=captchaVerifier;
     }
 
     @Transactional
     public String register(RegisterRequest request) {
+        captchaVerifier.verify(request.getCaptchaToken());
         String username=request.getUsername().trim();
         String email=request.getEmail().trim().toLowerCase();
-        if (users.existsByUsername(username) || pendingUsers.existsByUsername(username))
+        if (users.existsByUsername(username))
             throw new RuntimeException("Username already exists");
         if (users.existsByEmail(email) || pendingUsers.existsByEmail(email))
             throw new RuntimeException("Email already registered");

@@ -242,13 +242,17 @@ function App() {
         }
       );
 
-      const data =
-        await response.text();
+      const data = await response.text();
 
       if (!response.ok) {
-        setError(
-          "Invalid username or password."
-        );
+        let message = "Invalid username or password.";
+        try {
+          const parsed = JSON.parse(data);
+          message = parsed.message || parsed.error || message;
+        } catch {
+          if (data && data.trim()) message = data;
+        }
+        setError(message);
         return;
       }
 

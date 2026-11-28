@@ -1,9 +1,12 @@
 package com.example.booking.service;
 
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Locale;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import com.example.booking.client.BillingClient;
 import com.example.booking.client.ParkingClient;
 import com.example.booking.dto.BillingRequest;
@@ -17,7 +20,8 @@ public class BookingService {
     private final ParkingClient parkingClient;
     private final BillingClient billingClient;
 
-    public BookingService(BookingRepository repository, ParkingClient parkingClient, BillingClient billingClient) {
+    public BookingService(BookingRepository repository, ParkingClient parkingClient,
+                          BillingClient billingClient) {
         this.bookingRepository = repository;
         this.parkingClient = parkingClient;
         this.billingClient = billingClient;
@@ -25,35 +29,59 @@ public class BookingService {
 
     @Transactional
     public Booking createBooking(Booking booking) {
-        if (booking.getUsername() == null || booking.getUsername().isBlank())
+        if (booking.getUsername() == null || booking.getUsername().isBlank()) {
             throw new IllegalArgumentException("Authenticated username is required");
-        ParkingSlotResponse slot = parkingClient.getParkingSlot(booking.getParkingSlotId());
-        if (!slot.isAvailable()) throw new IllegalStateException("Parking slot is not available");
+        }
+        if (booking.getParkingSlotId() == null) {
+            throw new IllegalArgumentException("Parking slot ID is required");
+        }
 
-        booking.setUsername(booking.getUsername().trim());
-        booking.setStatus("BOOKED");
-        Booking saved = bookingRepository.save(booking);
+        ParkingSlotResponse slot = parkingClient.getParkingSlot(booking.getParkingSlotId());
+        if (slot == null || !slot.isAvailable()) {
+            throw new IllegalStateException("Parking slot is not available");
+        }
+
+        // Claim at the parking service using an atomic database update.
+        // If anything in this service fails, release the remote slot as compensation.
         parkingClient.updateAvailability(booking.getParkingSlotId(), false);
-        billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 1000.0));
-        return saved;
+        try {
+            booking.setId(null);
+            booking.setUsername(booking.getUsername().trim());
+            booking.setStatus("BOOKED");
+            Booking saved = bookingRepository.saveAndFlush(booking);
+            billingClient.createBill(new BillingRequest(saved.getId(), saved.getUsername(), 1000.0));
+            return saved;
+        } catch (RuntimeException ex) {
+            try {
+                parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+            } catch (RuntimeException releaseError) {
+                ex.addSuppressed(releaseError);
+            }
+            throw ex;
+        }
     }
 
-    public List<Booking> getAllBookings() { return bookingRepository.findAll(); }
+    @Transactional(readOnly = true)
+    public List<Booking> getAllBookings() {
+        return bookingRepository.findAll();
+    }
 
+    @Transactional(readOnly = true)
     public List<Booking> getBookingsForUser(String username) {
         return bookingRepository.findByUsernameOrderByIdDesc(username);
     }
 
+    @Transactional(readOnly = true)
     public Booking getBookingById(Long id) {
         return bookingRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
     }
 
     @Transactional
     public Booking checkIn(Long id, String username) {
         Booking booking = getBookingById(id);
         ensureOwner(booking, username);
-        if (!"BOOKED".equalsIgnoreCase(booking.getStatus())) {
+        if (!"BOOKED".equals(booking.getStatus())) {
             throw new IllegalStateException("Only BOOKED bookings can be checked in");
         }
         booking.setStatus("ACTIVE");
@@ -70,12 +98,7 @@ public class BookingService {
 
     @Transactional
     public Booking adminRelease(Long id) {
-        Booking booking = getBookingById(id);
-        if ("COMPLETED".equalsIgnoreCase(booking.getStatus())
-                || "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
-            throw new IllegalStateException("Booking is already closed");
-        }
-        return completeBookingAndReleaseSlot(booking);
+        return completeBookingAndReleaseSlot(getBookingById(id));
     }
 
     private void ensureOwner(Booking booking, String username) {
@@ -85,27 +108,79 @@ public class BookingService {
     }
 
     private Booking completeBookingAndReleaseSlot(Booking booking) {
-        if (!"ACTIVE".equalsIgnoreCase(booking.getStatus())
-                && !"BOOKED".equalsIgnoreCase(booking.getStatus())) {
+        if (!"ACTIVE".equals(booking.getStatus()) && !"BOOKED".equals(booking.getStatus())) {
             throw new IllegalStateException("Only BOOKED or ACTIVE bookings can be checked out");
         }
-        parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+
         booking.setStatus("COMPLETED");
         booking.setCheckOutTime(LocalDateTime.now());
-        return bookingRepository.save(booking);
+        Booking completed = bookingRepository.saveAndFlush(booking);
+
+        // Release only after the booking update has been persisted successfully.
+        parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+        return completed;
+    }
+
+    /**
+     * Admin status changes must also update the parking service. A status-only
+     * database update previously left slots stuck as assigned or incorrectly free.
+     */
+    @Transactional
+    public Booking updateBookingStatus(Long id, String requestedStatus) {
+        if (requestedStatus == null || requestedStatus.isBlank()) {
+            throw new IllegalArgumentException("Booking status is required");
+        }
+
+        String target = requestedStatus.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("BOOKED", "CANCELLED", "COMPLETED").contains(target)) {
+            throw new IllegalArgumentException("Status must be BOOKED, CANCELLED or COMPLETED");
+        }
+
+        Booking booking = getBookingById(id);
+        String current = booking.getStatus() == null ? "" : booking.getStatus().toUpperCase(Locale.ROOT);
+
+        if (target.equals(current)) {
+            return booking;
+        }
+
+        if ("BOOKED".equals(target)) {
+            if (!"CANCELLED".equals(current)) {
+                throw new IllegalStateException("Only a CANCELLED booking can be reactivated");
+            }
+            ParkingSlotResponse slot = parkingClient.getParkingSlot(booking.getParkingSlotId());
+            if (slot == null || !slot.isAvailable()) {
+                throw new IllegalStateException("Parking slot is not available");
+            }
+            parkingClient.updateAvailability(booking.getParkingSlotId(), false);
+            booking.setCheckInTime(null);
+            booking.setCheckOutTime(null);
+        } else {
+            if (!"BOOKED".equals(current) && !"ACTIVE".equals(current)) {
+                throw new IllegalStateException("Only BOOKED or ACTIVE bookings can be closed");
+            }
+            booking.setCheckOutTime(LocalDateTime.now());
+        }
+
+        booking.setStatus(target);
+        Booking updated = bookingRepository.saveAndFlush(booking);
+
+        if ("CANCELLED".equals(target) || "COMPLETED".equals(target)) {
+            parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+        }
+        return updated;
     }
 
     @Transactional
-    public Booking updateBookingStatus(Long id, String status) {
-        if (status == null || !List.of("BOOKED", "CANCELLED", "COMPLETED").contains(status.toUpperCase()))
-            throw new IllegalArgumentException("Status must be BOOKED, CANCELLED or COMPLETED");
-        Booking booking = getBookingById(id);
-        booking.setStatus(status.toUpperCase());
-        return bookingRepository.save(booking);
-    }
-
     public void deleteBooking(Long id) {
-        if (!bookingRepository.existsById(id)) throw new RuntimeException("Booking not found");
-        bookingRepository.deleteById(id);
+        Booking booking = getBookingById(id);
+        boolean occupiesSlot = "BOOKED".equalsIgnoreCase(booking.getStatus())
+                || "ACTIVE".equalsIgnoreCase(booking.getStatus());
+
+        bookingRepository.delete(booking);
+        bookingRepository.flush();
+
+        if (occupiesSlot) {
+            parkingClient.updateAvailability(booking.getParkingSlotId(), true);
+        }
     }
 }

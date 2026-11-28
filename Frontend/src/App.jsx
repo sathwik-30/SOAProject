@@ -668,6 +668,7 @@ function App() {
       alert(action === "check-in" ? "Check-in successful!" : "Checkout successful. Parking slot is now available.");
       await loadMyBookings();
       await loadParkingSlots(token);
+      if (action === "check-out") await loadMyBills();
       if (role === "ADMIN") await loadAdminData(token);
     } catch (error) {
       setError(error.message || `Unable to ${action}.`);

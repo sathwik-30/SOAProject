@@ -6,8 +6,8 @@ import java.time.LocalDateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -72,11 +72,10 @@ public class AuthService {
         pending.setUsername(username);
         pending.setPassword(encoder.encode(request.getPassword()));
 
-        // Persist the pending OTP data and send mail in the same transaction.
-        // A mail failure throws a runtime exception, so the transaction rolls back.
-        prepareOtp(pending);
+        String otp = prepareOtp(pending);
         pendingUsers.save(pending);
-        sendOtpEmail(pending, pending.getOtpHashPlaintextForSending());
+        sendOtpEmail(pending, otp);
+
         return "Verification OTP sent to " + mask(email)
                 + ". Your account will be created only after you enter the correct OTP.";
     }
@@ -86,10 +85,12 @@ public class AuthService {
         String email = rawEmail.trim().toLowerCase();
         PendingRegistration pending = pendingUsers.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("No pending registration found"));
+
         if (pending.getLastSentAt() != null
                 && pending.getLastSentAt().plusSeconds(60).isAfter(LocalDateTime.now())) {
             throw new RuntimeException("Please wait 60 seconds before requesting another OTP");
         }
+
         String otp = prepareOtp(pending);
         pendingUsers.save(pending);
         sendOtpEmail(pending, otp);
@@ -133,7 +134,6 @@ public class AuthService {
             throw new RuntimeException("Invalid username or password");
         }
 
-        // Fail closed: legacy accounts with a missing email are not exempt.
         if (!user.isEmailVerified() || user.getEmail() == null || user.getEmail().isBlank()) {
             throw new RuntimeException("Email verification is required before logging in. Please register and verify your email.");
         }

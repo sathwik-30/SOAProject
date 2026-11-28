@@ -76,10 +76,12 @@ public class JwtAuthenticationFilter implements GlobalFilter {
         }
 
         if (path.startsWith("/bookings")) {
+            if (path.endsWith("/admin-release")) return admin;
             if (HttpMethod.POST.equals(method)) return admin || user;
             if (HttpMethod.GET.equals(method)) {
                 return path.equals("/bookings/my") ? (admin || user) : admin;
             }
+            if (HttpMethod.PATCH.equals(method) || HttpMethod.DELETE.equals(method)) return admin;
         }
 
         if (path.startsWith("/billing")) {

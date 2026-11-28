@@ -127,6 +127,8 @@ function App() {
   const [bookings, setBookings] =
     useState([]);
 
+  const [myBookings, setMyBookings] = useState([]);
+
   // ===================================================
   // BILLING
   // ===================================================
@@ -439,13 +441,10 @@ function App() {
         `Status: ${data.status}`
       );
 
-      await loadParkingSlots(
-        token
-      );
+      await loadParkingSlots(token);
+      await loadMyBookings();
 
-      setActiveTab(
-        "bookings"
-      );
+      setActiveTab("bookings");
     } catch (error) {
       console.error(
         "Booking error:",
@@ -702,6 +701,50 @@ function App() {
   };
 
   // ===================================================
+  // USER - LOAD MY BOOKINGS AND BOOKING LIFECYCLE
+  // ===================================================
+
+  const loadMyBookings = async () => {
+    try {
+      const response = await apiRequest("/bookings/my", { method: "GET" });
+      if (!response.ok) throw new Error("Unable to load bookings");
+      setMyBookings(await response.json());
+    } catch (error) {
+      setError(error.message || "Unable to load your bookings.");
+    }
+  };
+
+  const updateBookingLifecycle = async (bookingId, action) => {
+    setError("");
+    try {
+      const response = await apiRequest(`/bookings/${bookingId}/${action}`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || `Unable to ${action}`);
+      alert(action === "check-in" ? "Check-in successful!" : "Checkout successful. Parking slot is now available.");
+      await loadMyBookings();
+      await loadParkingSlots(token);
+      if (role === "ADMIN") await loadAdminData(token);
+    } catch (error) {
+      setError(error.message || `Unable to ${action}.`);
+    }
+  };
+
+  const adminReleaseBooking = async (bookingId) => {
+    if (!window.confirm(`Release the parking slot for booking #${bookingId}?`)) return;
+    setError("");
+    try {
+      const response = await apiRequest(`/bookings/${bookingId}/admin-release`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Unable to release slot");
+      alert("Booking closed and parking slot released.");
+      await loadAdminData(token);
+      await loadParkingSlots(token);
+    } catch (error) {
+      setError(error.message || "Unable to release parking slot.");
+    }
+  };
+
+  // ===================================================
   // USER - LOAD MY BILLS
   // ===================================================
 
@@ -773,6 +816,7 @@ function App() {
 
     setSlots([]);
     setBookings([]);
+    setMyBookings([]);
     setBills([]);
     setMyBills([]);
 
@@ -1099,12 +1143,10 @@ function App() {
                 "bookings"
               );
 
-              if (
-                role === "ADMIN"
-              ) {
-                loadAdminData(
-                  token
-                );
+              if (role === "ADMIN") {
+                loadAdminData(token);
+              } else {
+                loadMyBookings();
               }
             }}
           >
@@ -1475,90 +1517,46 @@ function App() {
 
             {role === "USER" && (
               <>
-                {latestBooking ? (
-                  <div className="success-card">
-
-                    <div className="success-icon">
-                      ✓
-                    </div>
-
+                <div className="panel">
+                  <div className="section-header">
                     <div>
-
-                      <h3>
-                        Booking Successful
-                      </h3>
-
-                      <p>
-                        Booking ID:
-                        <strong>
-                          {" "}
-                          {
-                            latestBooking.id
-                          }
-                        </strong>
-                      </p>
-
-                      <p>
-                        Parking Slot:
-                        <strong>
-                          {" "}
-                          {
-                            latestBooking.parkingSlotId
-                          }
-                        </strong>
-                      </p>
-
-                      <p>
-                        Date:
-                        <strong>
-                          {" "}
-                          {
-                            latestBooking.bookingDate
-                          }
-                        </strong>
-                      </p>
-
-                      <p>
-                        Status:
-                        <strong>
-                          {" "}
-                          {
-                            latestBooking.status
-                          }
-                        </strong>
-                      </p>
-
+                      <h3>My Bookings</h3>
+                      <p>Check in when you arrive and check out when you leave</p>
                     </div>
-
+                    <button className="secondary-btn" onClick={loadMyBookings}>↻ Refresh</button>
                   </div>
-                ) : (
-                  <div className="empty-panel">
-
-                    <div className="large-icon">
-                      📅
+                  {myBookings.length === 0 ? (
+                    <div className="empty-panel">
+                      <div className="large-icon">📅</div>
+                      <h3>No bookings found</h3>
+                      <p>Book an available parking slot to get started.</p>
+                      <button className="primary-btn small-btn" onClick={() => setActiveTab("parking")}>View Parking</button>
                     </div>
-
-                    <h3>
-                      No booking in this session
-                    </h3>
-
-                    <p>
-                      Go to Parking and book an available slot.
-                    </p>
-
-                    <button
-                      className="primary-btn small-btn"
-                      onClick={() =>
-                        setActiveTab(
-                          "parking"
-                        )
-                      }
-                    >
-                      View Parking
-                    </button>
-
-                  </div>
-                )}
+                  ) : (
+                    <div className="table-wrapper">
+                      <table>
+                        <thead><tr><th>Booking</th><th>Slot</th><th>Date</th><th>Status</th><th>Check-in</th><th>Check-out</th><th>Action</th></tr></thead>
+                        <tbody>
+                          {myBookings.map((booking) => (
+                            <tr key={booking.id}>
+                              <td>#{booking.id}</td>
+                              <td>Slot {booking.parkingSlotId}</td>
+                              <td>{booking.bookingDate}</td>
+                              <td><span className="table-status">{booking.status}</span></td>
+                              <td>{booking.checkInTime ? new Date(booking.checkInTime).toLocaleString() : "—"}</td>
+                              <td>{booking.checkOutTime ? new Date(booking.checkOutTime).toLocaleString() : "—"}</td>
+                              <td>
+                                {booking.status === "BOOKED" && <button className="primary-btn small-btn" onClick={() => updateBookingLifecycle(booking.id, "check-in")}>Check In</button>}
+                                {booking.status === "ACTIVE" && <button className="primary-btn small-btn" onClick={() => updateBookingLifecycle(booking.id, "check-out")}>Check Out</button>}
+                                {(booking.status === "COMPLETED" || booking.status === "CANCELLED") && <span>Closed</span>}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </>
             )}
 
@@ -1612,9 +1610,9 @@ function App() {
                           Date
                         </th>
 
-                        <th>
-                          Status
-                        </th>
+                        <th>Status</th>
+                        <th>Times</th>
+                        <th>Admin Action</th>
                       </tr>
                     </thead>
 
@@ -1657,6 +1655,15 @@ function App() {
                                   booking.status
                                 }
                               </span>
+                            </td>
+                            <td>
+                              In: {booking.checkInTime ? new Date(booking.checkInTime).toLocaleString() : "—"}
+                              <br />
+                              Out: {booking.checkOutTime ? new Date(booking.checkOutTime).toLocaleString() : "—"}
+                            </td>
+                            <td>
+                              {(booking.status === "BOOKED" || booking.status === "ACTIVE") &&
+                                <button className="secondary-btn" onClick={() => adminReleaseBooking(booking.id)}>Release Slot</button>}
                             </td>
 
                           </tr>

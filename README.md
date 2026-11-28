@@ -72,7 +72,7 @@ All calls go through http://localhost:8080. Add Authorization: Bearer <JWT> to p
 | PUT | /parking/slots/{id} | ADMIN | Update slot |
 | PUT | /parking/slots/{id}/availability?available=false | ADMIN/service | Mark slot unavailable |\n| PUT | /parking/slots/{id}/availability?available=true | ADMIN | Manually free a parking slot |
 | DELETE | /parking/slots/{id} | ADMIN | Delete slot |
-| POST | /bookings | USER, ADMIN | Book a slot; username is taken from verified JWT at Gateway |
+| POST | /bookings | USER | Book a slot; username is taken from verified JWT at Gateway |
 | POST | /bookings/{id}/check-in | Booking owner | Check in and mark booking ACTIVE |
 | POST | /bookings/{id}/check-out | Booking owner | Complete booking and release parking slot |
 | POST | /bookings/{id}/admin-release | ADMIN | Override checkout and release parking slot |
@@ -170,3 +170,35 @@ GitHub Actions runs the frontend build and Maven verification for all six Spring
 - Move from ddl-auto=update to Flyway/Liquibase migrations before production.
 - Configure CORS for the exact frontend origin when deploying.
 - Add integration tests for gateway authentication, role permissions, CRUD flows, booking failure compensation and billing isolation.
+
+
+## Docker deployment (local demonstration)
+
+The repository includes Dockerfiles for the React frontend and all six Spring Boot services, plus a full Docker Compose stack.
+
+1. Install Docker Desktop and start it.
+2. Copy `.env.example` to `.env`.
+3. Set a strong `DB_PASSWORD` and a random `JWT_SECRET` of at least 32 characters in `.env`.
+4. Start the complete application from the repository root:
+
+```bash
+docker compose up --build -d
+```
+
+5. Open the application at http://localhost:3000. The API Gateway is at http://localhost:8080 and the Eureka dashboard is at http://localhost:8761.
+6. Check service logs with `docker compose logs -f` and stop the stack with `docker compose down`.
+
+The PostgreSQL data is stored in the named `parkgrid-db` volume. Do not run `docker compose down -v` unless you intentionally want to delete the local database volume.
+
+For a cloud deployment, set `VITE_API_BASE_URL` to the public HTTPS API Gateway URL at frontend build time, and set `APP_CORS_ALLOWED_ORIGINS` to the exact public frontend origin. Configure database and JWT secrets in the hosting provider's secret manager; do not commit a real `.env` file. The Compose file is a self-hosted/demo starting point, not a complete AWS/Terraform production deployment.
+
+## Fee calculation tests
+
+The booking service contains unit tests for the one-hour free threshold and minute-prorated charges. Run them with:
+
+```bash
+cd Backend/booking-service
+mvn test
+```
+
+Expected examples: 60 minutes = ₹0; 75 minutes = ₹125; 90 minutes = ₹150; 120 minutes = ₹200.

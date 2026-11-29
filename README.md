@@ -9,7 +9,7 @@ ParkGrid is a Spring Boot microservices application with a React + Vite frontend
 | React + Vite | 5173 | User and admin interface |
 | API Gateway | 8080 | API entry point, JWT validation and routing |
 | Eureka Server | 8761 | Service discovery |
-| Auth Service | 8081 | Registration, email OTP verification, login and JWT |
+| Auth Service | 8081 | Username/password registration, login and JWT |
 | Parking Service | 8082 | Parking slot management |
 | Booking Service | 8083 | Booking lifecycle |
 | Billing Service | 8084 | Parking fee and bill management |
@@ -30,8 +30,6 @@ Set these in your local environment. Do not commit real values.
 - `EUREKA_URL`: Eureka URL (default `http://localhost:8761/eureka/`).
 - `JWT_SECRET`: one strong random secret of at least 32 bytes, shared by Auth Service and API Gateway.
 - `JWT_EXPIRATION`: token lifetime in milliseconds (default: `3600000`).
-- `MAIL_USERNAME`: Gmail address used to send registration OTPs.
-- `MAIL_PASSWORD`: Gmail App Password (not your normal Gmail password).
 
 Generate a strong JWT secret, for example with Python:
 
@@ -44,11 +42,9 @@ Example PowerShell setup (replace the placeholders with your own values):
 ```powershell
 $env:JWT_SECRET = "paste-a-new-random-secret-of-at-least-32-bytes"
 $env:JWT_EXPIRATION = "3600000"
-$env:MAIL_USERNAME = "your-sender@gmail.com"
-$env:MAIL_PASSWORD = "your-16-character-gmail-app-password"
 ```
 
-Never commit `.env` files, Gmail App Passwords, JWT secrets or reCAPTCHA secret keys. The `.env.example` file contains placeholders only. Spring Boot does not automatically load a plain `.env` file; export the variables in your shell or configure them in your deployment platform.
+Never commit `.env` files or JWT secrets. The `.env.example` file contains placeholders only. Spring Boot does not automatically load a plain `.env` file; export the variables in your shell or configure them in your deployment platform.
 
 ## Start backend services
 
@@ -72,14 +68,12 @@ Open the Vite URL printed in the terminal (normally `http://localhost:5173`).
 
 ## Registration and login flow
 
-1. The user enters a username, email address and password on the registration screen.
-2. The Auth Service generates a six-digit OTP and sends it to the supplied email address.
-3. The registration details and a BCrypt-hashed OTP are temporarily stored in `pending_registrations`; the password is BCrypt-encoded.
-4. The user enters the OTP. The Auth Service checks the code and its expiry.
-5. Only after successful OTP verification is the user inserted into `users` with `emailVerified=true`, and the pending registration is deleted.
-6. Login uses username and password only. **Login OTP is intentionally not enabled.**
+1. The user submits a username and password.
+2. The Auth Service checks that the username is not already registered.
+3. The password is hashed with BCrypt and the new account is saved in PostgreSQL with the `USER` role.
+4. Login verifies the username and password and returns a JWT.
 
-Registration OTP validity is five minutes. Verification is limited to five incorrect attempts, and resend requests have a 60-second cooldown. Email delivery requires valid Gmail SMTP environment variables. Public registration always creates a `USER`; it cannot assign the `ADMIN` role.
+There is no email field, email verification, OTP, or email-delivery configuration. Public registration always creates a `USER`; it cannot assign the `ADMIN` role.
 
 ## API examples
 
@@ -87,9 +81,7 @@ All calls go through `http://localhost:8080`. Add `Authorization: Bearer <JWT>` 
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | Public | Start registration and send OTP |
-| POST | `/auth/verify-otp` | Public | Verify OTP and create account |
-| POST | `/auth/resend-otp?email=...` | Public | Resend registration OTP |
+| POST | `/auth/register` | Public | Register with username and password |
 | POST | `/auth/login` | Public | Login and receive JWT |
 | GET | `/parking/slots` | USER, ADMIN | List parking slots |
 | POST | `/parking/slots` | ADMIN | Create parking slot |
@@ -132,4 +124,4 @@ GitHub Actions runs the frontend build and Maven verification for the backend se
 - Use separate database ownership and least-privilege DB accounts for each service.
 - Protect service ports and route external traffic through the API Gateway.
 - Restrict CORS to the deployed frontend origin.
-- Add integration tests for SMTP delivery, OTP expiry/attempt limits, gateway authentication, role permissions, booking workflows and billing.
+- Add integration tests for username/password authentication, gateway authentication, role permissions, booking workflows and billing.

@@ -109,9 +109,6 @@ function App() {
 
   const [registerPassword, setRegisterPassword] =
     useState("");
-  const [registerEmail, setRegisterEmail] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   // ===================================================
   // GENERAL
@@ -303,33 +300,24 @@ function App() {
     setInfoMessage("");
     setAuthSubmitting(true);
     try {
-      const response = await fetch(`${API_BASE}/auth/register`, {
+      const response = await fetch(API_BASE + "/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: registerUsername.trim(),
-          email: registerEmail.trim(),
           password: registerPassword
         })
       });
       const data = await parseResponseJson(response);
-
       if (!response.ok) {
-        const serverMessage = data.message || data.error || data.detail;
-        setError(
-          serverMessage ||
-          `Registration failed (HTTP ${response.status}). Check Auth Service logs and API Gateway routing.`
-        );
+        setError(data.message || data.error || ("Registration failed (HTTP " + response.status + ")."));
         return;
       }
-
-      setOtpCode("");
-      setOtpSent(true);
-      // Registration remains pending until /auth/verify-otp succeeds.
-      setInfoMessage(
-        data.message ||
-        "OTP request accepted. Your account is NOT created until you verify the code. Check your inbox and spam folder."
-      );
+      setInfoMessage(data.message || "Account created successfully. You can now log in.");
+      setLoginUsername(registerUsername.trim());
+      setRegisterUsername("");
+      setRegisterPassword("");
+      setRegisterMode(false);
     } catch (err) {
       console.error("Registration request failed:", err);
       setError("Cannot connect to API Gateway. Make sure the gateway and Auth Service are running.");
@@ -338,55 +326,7 @@ function App() {
     }
   };
 
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault();
-    if (authSubmitting) return;
-    setError("");
-    setInfoMessage("");
-    setAuthSubmitting(true);
-    try {
-      const response = await fetch(`${API_BASE}/auth/verify-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: registerEmail.trim(), otp: otpCode })
-      });
-      const data = await parseResponseJson(response);
-      if (!response.ok) {
-        setError(data.message || data.error || `OTP verification failed (HTTP ${response.status}).`);
-        return;
-      }
-      setInfoMessage(data.message || "Email verified. You can now log in.");
-      setLoginUsername(registerUsername.trim());
-      setRegisterUsername("");
-      setRegisterEmail("");
-      setRegisterPassword("");
-      setOtpCode("");
-      setOtpSent(false);
-      setRegisterMode(false);
-    } catch (err) {
-      console.error("OTP verification failed:", err);
-      setError("Cannot connect to API Gateway. Please check that the services are running.");
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    setError("");
-    setInfoMessage("");
-    try {
-      const response = await fetch(`${API_BASE}/auth/resend-otp?email=${encodeURIComponent(registerEmail.trim())}`, { method: "POST" });
-      const data = await parseResponseJson(response);
-      if (response.ok) {
-        setInfoMessage(data.message || "OTP resent. Check your email.");
-      } else {
-        setError(data.message || data.error || "Unable to resend OTP.");
-      }
-    } catch (err) {
-      console.error("Resend OTP failed:", err);
-      setError("Cannot connect to Auth Service.");
-    }
-  };
+  // ===================================================
 
   // PARKING - GET ALL
   // ===================================================
@@ -893,52 +833,34 @@ function App() {
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">New user?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(true); setOtpSent(false); setError(""); setInfoMessage("");
+                  setRegisterMode(true); setError(""); setInfoMessage("");
                 }}>Register here</button>
               </p>
             </>
           ) : (
             <>
               <div className="auth-heading">
-                <h2>{otpSent ? "Verify Your Email" : "Create Account"}</h2>
-                <p>{otpSent ? "Verify your email to finish creating your account" : "Register as a parking user"}</p>
+                <h2>Create Account</h2>
+                <p>Register as a parking user</p>
               </div>
-              {!otpSent ? (
-                <form onSubmit={handleRegister}>
-                  <label>Username</label>
-                  <input type="text" placeholder="Choose username" value={registerUsername}
-                    onChange={(e) => setRegisterUsername(e.target.value)} minLength={3} maxLength={40}
-                    autoComplete="username" required />
-                  <label>Email Address</label>
-                  <input type="email" placeholder="Enter your email address" value={registerEmail}
-                    onChange={(e) => setRegisterEmail(e.target.value)} autoComplete="email" required />
-                  <label>Password</label>
-                  <input type="password" placeholder="Choose password (minimum 8 characters)" value={registerPassword}
-                    onChange={(e) => setRegisterPassword(e.target.value)} minLength={8}
-                    autoComplete="new-password" required />
-                  <button className="primary-btn" type="submit" disabled={authSubmitting}>
-                    {authSubmitting ? "Sending OTP..." : "Send Verification OTP"}
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <p className="otp-destination">A 6-digit verification code was sent to <strong>{registerEmail}</strong>. Your account is not registered yet. It will be created only after the correct OTP is verified.</p>
-                  <form onSubmit={handleVerifyOtp}>
-                    <label>Email OTP</label>
-                    <input type="text" inputMode="numeric" autoComplete="one-time-code"
-                      placeholder="Enter 6-digit OTP" value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      pattern="[0-9]{6}" maxLength={6} required />
-                    <button className="primary-btn" type="submit" disabled={authSubmitting || otpCode.length !== 6}>{authSubmitting ? "Verifying..." : "Verify Email & Create Account"}</button>
-                    <button className="secondary-btn" type="button" onClick={handleResendOtp} disabled={authSubmitting}>Resend OTP</button>
-                  </form>
-                </>
-              )}
+              <form onSubmit={handleRegister}>
+                <label>Username</label>
+                <input type="text" placeholder="Choose username" value={registerUsername}
+                  onChange={(e) => setRegisterUsername(e.target.value)} minLength={3} maxLength={40}
+                  autoComplete="username" required />
+                <label>Password</label>
+                <input type="password" placeholder="Choose password (minimum 8 characters)" value={registerPassword}
+                  onChange={(e) => setRegisterPassword(e.target.value)} minLength={8}
+                  autoComplete="new-password" required />
+                <button className="primary-btn" type="submit" disabled={authSubmitting}>
+                  {authSubmitting ? "Creating account..." : "Create Account"}
+                </button>
+              </form>
               {infoMessage && <div className="info-box">{infoMessage}</div>}
               {error && <div className="error-box">{error}</div>}
               <p className="auth-switch">Already have an account?
                 <button type="button" className="link-btn" onClick={() => {
-                  setRegisterMode(false); setOtpSent(false); setOtpCode(""); setError(""); setInfoMessage("");
+                  setRegisterMode(false); setError(""); setInfoMessage("");
                 }}>Login</button>
               </p>
             </>

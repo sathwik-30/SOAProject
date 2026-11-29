@@ -2,6 +2,7 @@ package com.example.auth.service;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.auth.dto.AuthResponse;
 import com.example.auth.dto.LoginRequest;
@@ -17,43 +18,54 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
-    public AuthService(UserRepository userRepository,
-                       PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
 
+    @Transactional
     public AuthResponse register(RegisterRequest request) {
         String username = request.getUsername().trim();
 
-        if (userRepository.existsByUsername(username)) {
-            throw new RuntimeException("Username already exists");
+        if (username.isEmpty() || request.getPassword() == null
+                || request.getPassword().isBlank()) {
+            throw new IllegalArgumentException("Username and password are required.");
         }
 
-        // Public registration must never allow a caller to create an ADMIN.
+        if (userRepository.existsByUsername(username)) {
+            throw new IllegalArgumentException("Username already exists.");
+        }
+
+        // Never accept a role from public registration. New accounts are USER.
         User user = new User(
                 username,
                 passwordEncoder.encode(request.getPassword()),
                 "USER"
         );
-        userRepository.save(user);
+
+        User savedUser = userRepository.save(user);
 
         return new AuthResponse(
-                user.getUsername(),
-                user.getRole(),
+                savedUser.getUsername(),
+                savedUser.getRole(),
                 "User registered successfully"
         );
     }
 
+    @Transactional(readOnly = true)
     public String login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.getUsername().trim())
+        String username = request.getUsername().trim();
+
+        User user = userRepository.findByUsername(username)
                 .orElseThrow(() ->
-                        new RuntimeException("Invalid username or password"));
+                        new IllegalArgumentException("Invalid username or password"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Invalid username or password");
+            throw new IllegalArgumentException("Invalid username or password");
         }
 
         return jwtService.generateToken(user.getUsername(), user.getRole());

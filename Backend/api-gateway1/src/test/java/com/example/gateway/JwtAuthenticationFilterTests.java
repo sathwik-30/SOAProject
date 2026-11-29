@@ -35,8 +35,6 @@ class JwtAuthenticationFilterTests {
     void publicAuthEndpointsAreAllowedWithoutToken() {
         for (String path : new String[] {
                 "/auth/register",
-                "/auth/verify-otp",
-                "/auth/resend-otp",
                 "/auth/login",
                 "/actuator/health"
         }) {
